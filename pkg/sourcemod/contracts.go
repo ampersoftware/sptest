@@ -74,6 +74,8 @@ type Server interface {
 	// AddConVar registers a game convar (one the game defines, such as
 	// tf_bot_quota) so the plugin can find it.
 	AddConVar(name, value string) ConVar
+	// SetConVar sets an existing convar's value, running the plugin's change hooks.
+	SetConVar(name, value string) error
 
 	// FireEvent fires a game event with the given fields to the plugin's hooks.
 	FireEvent(name string, fields map[string]any) error

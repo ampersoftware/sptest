@@ -1,5 +1,9 @@
 package sourcemod
 
+// classnameProp is the datamap property holding an entity's classname, which
+// GetEntityClassname reads.
+const classnameProp = "m_iClassname"
+
 func newEntity(index int, classname string) *entity {
 	return &entity{index: index, classname: classname, props: map[string]any{}}
 }

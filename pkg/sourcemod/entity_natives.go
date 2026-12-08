@@ -207,14 +207,25 @@ func (n *entityNatives) setEntPropEnt(c vm.Call) int32 {
 
 // GetEntPropString(int entity, PropType type, const char[] prop, char[] buffer, int maxlen, int element=0)
 func (n *entityNatives) getEntPropString(c vm.Call) int32 {
-	value, _ := n.entity(c, 1).props[n.propKey(c, 3, 6)].(string)
+	ent := n.entity(c, 1)
+	key := n.propKey(c, 3, 6)
+	value, _ := ent.props[key].(string)
+	if key == classnameProp {
+		value = ent.classname
+	}
 	return c.SetString(4, c.Arg(5), value)
 }
 
 // SetEntPropString(int entity, PropType type, const char[] prop, const char[] buffer, int element=0)
 func (n *entityNatives) setEntPropString(c vm.Call) int32 {
+	ent := n.entity(c, 1)
+	key := n.propKey(c, 3, 5)
 	value := c.String(4)
-	n.entity(c, 1).props[n.propKey(c, 3, 5)] = value
+	if key == classnameProp {
+		ent.classname = value
+		return int32(len(value))
+	}
+	ent.props[key] = value
 	return int32(len(value))
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	stderrors "errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +39,29 @@ public void OnPluginStart() {
 	}
 	if len(im.lines) == 0 {
 		t.Errorf("no debug line info read")
+	}
+}
+
+func TestParser_ReadsTheSourceFileNamesForTheLineTable(t *testing.T) {
+	file := compilePlugin(t, `
+public void OnPluginStart()
+{
+	int x = 1;
+	x++;
+}`)
+
+	im, err := newParser(file).parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	index := slices.IndexFunc(im.publics, func(p Public) bool { return p.Name == "OnPluginStart" })
+	if index < 0 {
+		t.Fatalf("publics = %v, want OnPluginStart", im.publics)
+	}
+	name, _, found := im.LookupLine(im.publics[index].Address + 8)
+	if !found || !strings.HasSuffix(name, "plugin.sp") {
+		t.Errorf("LookupLine() file = %q, %t; want plugin.sp", name, found)
 	}
 }
 

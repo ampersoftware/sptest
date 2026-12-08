@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 sptest: a framework for testing SourceMod plugins without a game server. It compiles a plugin with the real SourcePawn
-compiler, runs the bytecode in a SourcePawn VM written in pure Go, and lets tests bind fake natives and assert on what
-the plugin did. Module `github.com/MoonlyDays/sptest`, no cgo.
+compiler, runs the bytecode in a SourcePawn VM written in pure Go on a fake SourceMod server, and runs tests written in
+SourcePawn (`Test_` functions using `sptest.inc`) or Go. Module `github.com/MoonlyDays/sptest`, no cgo.
 
 ## Commands
 
@@ -17,7 +17,8 @@ go test ./pkg/vm/ -run '^TestInterpreter_<Behaviour>$'
 gofmt -l -s .                                         # must print nothing; fix with gofmt -w -s .
 go vet ./...
 go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./...   # must print nothing
-go run ./cmd/sptest-fetch 1.12 [plugin.sp out.smx]    # fetch the toolchain, optionally compile
+go run ./cmd/sptest test path/to/plugin_tests.sp     # run SourcePawn tests
+go run ./cmd/sptest fetch 1.12                        # fetch the toolchain into the cache
 ```
 
 Tests that compile plugins need the toolchain: it is cached under the user cache directory (`SPTEST_CACHE` overrides
@@ -35,6 +36,17 @@ it), so only the first run needs network access.
   `interpreter` runs bytecode and dispatches natives, `plugin` is the host-facing `Plugin` (Invoke, Bind, memory
   access), `call` is what a native receives, `coreNatives` implements `float.inc`. Script errors travel as a
   `scriptPanic` and surface from `Invoke` as a `*RuntimeError` with the SourcePawn call stack.
+
+- `pkg/keyvalues` — Valve KeyValues parser (gamedata, configs).
+- `pkg/sourcemod` — the fake server. `server` holds the game state (entities, convars, timers, events, commands,
+  handles) and drives the plugin through its forwards; each `*_natives` struct binds one area of natives to it.
+  Natives it does not model stay unbound on purpose, so plugins fail naming them rather than getting invented answers.
+- `pkg/sptest` — compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,
+  and runs each `Test_` function on a fresh server (`suite`); `test_natives` implements `sptest.inc`. `Load` and
+  `Plugin` are the Go test API.
+- `pkg/console`, `internal/cli` — the CLI, after nodex-agent's console package: cobra + fang commands built with
+  `console.NewCommand(name, handler)`, Laravel-style `Components` for output, one `NewXCommand()` per file in
+  `internal/cli/commands`, `cmd/sptest/main.go` only calls `cli.NewApplication(Version)`.
 
 The VM follows SourcePawn 1.12's reference interpreter (`alliedmodders/sourcepawn`, `vm/interpreter.cpp`,
 `vm/plugin-context.cpp`): frame layout, heap scopes, trackers, array generation and native calling convention must

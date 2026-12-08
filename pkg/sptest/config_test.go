@@ -1,0 +1,80 @@
+package sptest
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestConfig_ReadsTheNearestConfigFileAboveTheSource(t *testing.T) {
+	path := writeSource(t, "", `{
+		"version": "1.11",
+		"includes": ["https://example.com/a.inc"],
+		"includeDirs": ["include"],
+		"gameRoot": "..",
+		"map": "pl_upward",
+		"convars": {"tf_bot_quota": "0"}
+	}`)
+	dir := filepath.Dir(path)
+	nested := filepath.Join(dir, "scripting", "tests")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := newConfig()
+
+	if err := c.setup(filepath.Join(nested, "plugin_tests.sp"), []Option{WithMap("cp_dustbowl")}); err != nil {
+		t.Fatalf("setup() = %v", err)
+	}
+
+	if c.version != "1.11" || c.mapName != "cp_dustbowl" {
+		t.Errorf("version, map = %q, %q; want 1.11 and the option's map", c.version, c.mapName)
+	}
+	if want := filepath.Dir(dir); c.gameRoot != want {
+		t.Errorf("gameRoot = %q, want %q", c.gameRoot, want)
+	}
+	if len(c.includeDirs) != 1 || c.includeDirs[0] != filepath.Join(dir, "include") {
+		t.Errorf("includeDirs = %q, want include next to the config", c.includeDirs)
+	}
+	if len(c.includeURLs) != 1 || len(c.conVars) != 1 || c.conVars[0] != [2]string{"tf_bot_quota", "0"} {
+		t.Errorf("includeURLs, conVars = %q, %q", c.includeURLs, c.conVars)
+	}
+}
+
+func TestConfig_RejectsAnInvalidConfigFile(t *testing.T) {
+	path := writeSource(t, "", `{ not json`)
+
+	err := newConfig().setup(path, nil)
+
+	if !errors.Is(err, ErrBadConfig) {
+		t.Errorf("setup() = %v, want ErrBadConfig", err)
+	}
+}
+
+func TestConfig_CompileFailsForAMissingSource(t *testing.T) {
+	path := writeSource(t, "", "")
+
+	_, err := newConfig().compile(filepath.Join(filepath.Dir(path), "missing.sp"))
+
+	if !errors.Is(err, ErrNoSource) {
+		t.Errorf("compile() = %v, want ErrNoSource", err)
+	}
+}
+
+func TestConfig_CompilesWithTheLocalIncludeDirectory(t *testing.T) {
+	path := writeSource(t, `
+#include <local>
+public void OnPluginStart() { Local(); }
+`, "")
+	include := filepath.Join(filepath.Dir(path), "include")
+	if err := os.MkdirAll(include, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(include, "local.inc"), []byte("stock void Local() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := newConfig().compile(path); err != nil {
+		t.Errorf("compile() = %v, want the local include found", err)
+	}
+}

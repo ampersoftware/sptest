@@ -1,0 +1,28 @@
+package commands
+
+import (
+	"path/filepath"
+
+	"github.com/MoonlyDays/sptest/pkg/console"
+	"github.com/MoonlyDays/sptest/pkg/sptest"
+)
+
+// NewIncludeCommand returns `sptest include`, which writes sptest.inc into a
+// directory so editors can resolve #include <sptest>.
+func NewIncludeCommand() console.Command {
+	return console.NewCommand("include", func(c console.Command, args []string) error {
+		dir := filepath.Join("scripting", "include")
+		if len(args) > 0 {
+			dir = args[0]
+		}
+		if err := sptest.WriteInclude(dir); err != nil {
+			c.Components().Error(err.Error())
+			return console.ErrFailure
+		}
+		c.Components().Info("Wrote " + filepath.Join(dir, "sptest.inc") + ".")
+		return nil
+	}).
+		SetUsage("[dir]").
+		SetDescription("Write sptest.inc into a directory (default scripting/include) for editor support.").
+		SetArguments(console.MaximumArgs(1))
+}

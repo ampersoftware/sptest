@@ -236,7 +236,10 @@ func (p *parser) readNatives(im *image) error {
 // whole plugin.
 func (p *parser) readDebugInfo(im *image) {
 	le := binary.LittleEndian
-	debugStrings := p.sections[".dbg.strings"]
+	debugStrings, ok := p.sections[".dbg.strings"]
+	if !ok {
+		debugStrings = p.names // spcomp 1.10+ keeps debug names in .names
+	}
 	files := p.sections[".dbg.files"]
 	for i := 0; i+8 <= len(files); i += 8 {
 		name, err := p.cstring(debugStrings, int(le.Uint32(files[i+4:])))

@@ -1,0 +1,93 @@
+package sourcemod
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestEventNatives_ReadFieldsWithDefaults(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { HookEvent("player_hurt", OnHurt); }
+void OnHurt(Event event, const char[] name, bool dontBroadcast)
+{
+	char weapon[32], missing[32], eventName[32];
+	event.GetString("weapon", weapon, sizeof(weapon));
+	event.GetString("missing", missing, sizeof(missing), "none");
+	event.GetName(eventName, sizeof(eventName));
+	PrintToServer("%d %d %.1f %d %d %s %s %s",
+		event.GetInt("userid"), event.GetInt("missing", 7),
+		event.GetFloat("damage"), event.GetBool("crit"), event.GetBool("missing", true),
+		weapon, missing, eventName);
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	err := s.FireEvent("player_hurt", map[string]any{"userid": 3, "damage": float32(12.5), "crit": true, "weapon": "wrench"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"3 7 12.5 1 1 wrench none player_hurt"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestEventNatives_PreHooksCanChangeFieldsForPostHooks(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	HookEvent("player_death", OnPre, EventHookMode_Pre);
+	HookEvent("player_death", OnPost);
+}
+Action OnPre(Event event, const char[] name, bool dontBroadcast)
+{
+	event.SetInt("userid", 9);
+	event.SetString("weapon", "sentry");
+	return Plugin_Changed;
+}
+void OnPost(Event event, const char[] name, bool dontBroadcast)
+{
+	char weapon[16];
+	event.GetString("weapon", weapon, sizeof(weapon));
+	PrintToServer("%d %s", event.GetInt("userid"), weapon);
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.FireEvent("player_death", map[string]any{"userid": 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"9 sentry"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestEventNatives_UnhookEventStopsTheHookAndRejectsUnknownHooks(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	HookEvent("round_start", OnRound);
+	UnhookEvent("round_start", OnRound);
+	UnhookEvent("round_start", OnRound);
+}
+void OnRound(Event event, const char[] name, bool dontBroadcast) { PrintToServer("round"); }
+`)
+
+	err := s.Start()
+
+	if err == nil || !strings.Contains(err.Error(), "no hook") {
+		t.Errorf("Start() = %v, want the second unhook to fail", err)
+	}
+	if err = s.FireEvent("round_start", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Output(); len(got) != 0 {
+		t.Errorf("Output() = %q, want no hook to run", got)
+	}
+}

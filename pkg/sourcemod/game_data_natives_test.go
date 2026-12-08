@@ -1,0 +1,76 @@
+package sourcemod
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestGameDataNatives_SetUpCallsAndHooksFromGamedata(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "gamedata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gamedata := `
+"Games"
+{
+	"tf"
+	{
+		"Offsets" { "CTFGameRules::HandleSwitchTeams" { "linux" "170" } }
+		"Signatures" { "CTFPlayer::DropAmmoPack" { "linux" "@sym" } }
+		"Functions"
+		{
+			"CTFGameRules::HandleSwitchTeams" { "offset" "CTFGameRules::HandleSwitchTeams" }
+			"CTFPlayer::DropAmmoPack" { "signature" "CTFPlayer::DropAmmoPack" }
+		}
+	}
+}`
+	if err := os.WriteFile(filepath.Join(root, "gamedata", "test.txt"), []byte(gamedata), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := loadServer(t, `
+#include <sdktools>
+#include <dhooks>
+public void OnPluginStart()
+{
+	GameData conf = new GameData("test");
+	StartPrepSDKCall(SDKCall_Player);
+	bool found = PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFPlayer::DropAmmoPack");
+	PrepSDKCall_AddParameter(SDKType_PlainOldData, SDKPass_Plain);
+	Handle call = EndPrepSDKCall();
+	StartPrepSDKCall(SDKCall_Player);
+	bool missing = PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "Missing");
+	Handle missingCall = EndPrepSDKCall();
+
+	DynamicDetour detour = DynamicDetour.FromConf(conf, "CTFPlayer::DropAmmoPack");
+	DynamicHook hook = DynamicHook.FromConf(conf, "CTFGameRules::HandleSwitchTeams");
+	DynamicDetour missingDetour = DynamicDetour.FromConf(conf, "CTFGameRules::HandleSwitchTeams");
+	detour.Enable(Hook_Pre, OnDetour);
+	hook.HookGamerules(Hook_Post, OnDetour);
+
+	PrintToServer("%d %d %d %d %d %d %d %d", found, call != null, missing, missingCall == null,
+		detour != null, hook != null, missingDetour == null, conf.GetOffset("CTFGameRules::HandleSwitchTeams"));
+}
+MRESReturn OnDetour(Address pThis) { return MRES_Ignored; }
+`, WithGameRoot(root))
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1 1 0 1 1 1 1 170"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestGameDataNatives_GameDataThrowsForAMissingFile(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { new GameData("missing"); }
+`, WithGameRoot(t.TempDir()))
+
+	if err := s.Start(); err == nil || !strings.Contains(err.Error(), `unable to open gamedata file "missing"`) {
+		t.Errorf("Start() = %v, want the missing gamedata error", err)
+	}
+}

@@ -185,6 +185,16 @@ func (s *server) AddConVar(name, value string) ConVar {
 	return s.registerConVar(name, value, "", 0)
 }
 
+func (s *server) SetConVar(name, value string) error {
+	conVar, ok := s.conVars[strings.ToLower(name)]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNoConVar, name)
+	}
+	return s.action(func() {
+		conVar.SetString(value)
+	})
+}
+
 // registerConVar returns the convar called name, creating it with value as
 // its default if it does not exist.
 func (s *server) registerConVar(name, value, description string, flags int32) *conVar {
@@ -261,9 +271,12 @@ func (s *server) closeHandle(handle int32) {
 	if !ok {
 		return
 	}
-	if t, isTimer := object.(*timer); isTimer {
-		s.killTimer(t)
+	switch closing := object.(type) {
+	case *timer:
+		s.killTimer(closing)
 		return
+	case *conVar:
+		return // convars live as long as the server
 	}
 	s.handles.free(handle)
 }

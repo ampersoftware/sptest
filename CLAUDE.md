@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+sptest: a framework for testing SourceMod plugins without a game server. It compiles a plugin with the real SourcePawn
+compiler, runs the bytecode in a SourcePawn VM written in pure Go, and lets tests bind fake natives and assert on what
+the plugin did. Module `github.com/MoonlyDays/sptest`, no cgo.
+
+## Commands
+
+```shell
+go build ./...
+go test ./...                                         # all tests (first run downloads the SourceMod 1.12 toolchain)
+go test ./pkg/vm/ -run '^TestInterpreter_<Behaviour>$'
+gofmt -l -s .                                         # must print nothing; fix with gofmt -w -s .
+go vet ./...
+go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./...   # must print nothing
+go run ./cmd/sptest-fetch 1.12 [plugin.sp out.smx]    # fetch the toolchain, optionally compile
+```
+
+Tests that compile plugins need the toolchain: it is cached under the user cache directory (`SPTEST_CACHE` overrides
+it), so only the first run needs network access.
+
+## Architecture
+
+- `pkg/toolchain` — fetches spcomp and SourceMod's `scripting/include` for a SourceMod branch from the build server
+  (`sm.alliedmods.net/smdrop`) and runs the compiler. Windows packages are zips read with HTTP range requests so only
+  the compiler and includes are downloaded (the full package trips antivirus on its extension DLLs); Linux packages are
+  streamed tarballs. Nothing from SourceMod is vendored into this repo.
+- `pkg/smx` — parses `.smx` files (format v1, code versions 9–14) into an `Image`: code cells, data, publics,
+  pubvars, natives and debug line info.
+- `pkg/vm` — the interpreter. `memory` is the plugin address space (data, heap growing up, stack growing down),
+  `interpreter` runs bytecode and dispatches natives, `plugin` is the host-facing `Plugin` (Invoke, Bind, memory
+  access), `call` is what a native receives, `coreNatives` implements `float.inc`. Script errors travel as a
+  `scriptPanic` and surface from `Invoke` as a `*RuntimeError` with the SourcePawn call stack.
+
+The VM follows SourcePawn 1.12's reference interpreter (`alliedmodders/sourcepawn`, `vm/interpreter.cpp`,
+`vm/plugin-context.cpp`): frame layout, heap scopes, trackers, array generation and native calling convention must
+match it. `pkg/vm/opcodes.go` is generated from that version's `include/smx/smx-v1-opcodes.h`; regenerate it rather
+than editing it when moving to a new SourceMod version.
+
+## Project rules (must read)
+
+`.ai/rules/index.md` maps path globs to rule files. Before editing any file, read every rule whose glob matches it.
+Highlights that are easy to violate:
+
+- Interfaces in `contracts.go`, unexported implementations, exported constructors in `helpers.go`.
+- One struct per file, snake-cased after it; each built only through an unexported `newX` declared just above it.
+- No unexported package-level helper functions — put logic in methods on the struct that needs it.
+- Never shadow a variable.
+- Tests: every code file has a `_test.go`; names are `Test<Type>_<SentenceDescribingBehaviour>`; each package has one
+  shared test helper in `<pkg>_test.go` and no others.

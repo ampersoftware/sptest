@@ -32,6 +32,18 @@ func Fetch(version string) (Toolchain, error) {
 	return newFetcher(client, DropURL, cacheDir, platform, compilerNames).fetch(version)
 }
 
+// FetchInclude downloads the include file at url (for example a GitHub
+// release asset) into the cache and returns the directory holding it, ready
+// to pass to Compile. A cached copy is reused without contacting the server.
+func FetchInclude(url string) (string, error) {
+	cacheDir, err := CacheDir()
+	if err != nil {
+		return "", err
+	}
+	client := &http.Client{Timeout: 2 * time.Minute}
+	return newIncludeFetcher(client, cacheDir).fetch(url)
+}
+
 // CacheDir returns the directory toolchains are cached in: $SPTEST_CACHE, or
 // "sptest" under the user cache directory.
 func CacheDir() (string, error) {

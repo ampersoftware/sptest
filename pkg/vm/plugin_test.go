@@ -195,3 +195,20 @@ public void F() { Check(NULL_STRING, NULL_VECTOR, "x"); }`, map[string]NativeFun
 		t.Errorf("IsNullString = %t, IsNullVector = %t, plain IsNullString = %t", isNullString, isNullVector, plainIsNull)
 	}
 }
+
+func TestPlugin_PubvarFindsPublicVariables(t *testing.T) {
+	p := loadPlugin(t, `public int g_Value = 9; public int F() { return g_Value; }`, nil)
+
+	address, ok := p.Pubvar("g_Value")
+	if !ok {
+		t.Fatal("Pubvar(g_Value) not found")
+	}
+	p.WriteCell(address, 12)
+
+	if got, err := p.InvokeName("F"); err != nil || got != 12 {
+		t.Errorf("F() = %d, %v after writing the pubvar; want 12", got, err)
+	}
+	if _, ok = p.Pubvar("g_Missing"); ok {
+		t.Error("Pubvar(g_Missing) found a variable that does not exist")
+	}
+}

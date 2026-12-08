@@ -1,0 +1,175 @@
+package sourcemod
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/MoonlyDays/sptest/pkg/keyvalues"
+	"github.com/MoonlyDays/sptest/pkg/vm"
+)
+
+const (
+	sdkConfVirtual   int32 = 0
+	sdkConfSignature int32 = 1
+	sdkConfAddress   int32 = 2
+)
+
+func newGameDataNatives(s *server) *gameDataNatives {
+	return &gameDataNatives{s: s}
+}
+
+// gameDataNatives implements gamedata files, SDK call preparation and DHooks
+// setup. Entries are checked against the plugin's real gamedata, so a missing
+// or misspelled entry fails the way it would on a server. Calling into the
+// game itself (SDKCall, running detours) is not faked.
+type gameDataNatives struct {
+	s *server
+}
+
+func (n *gameDataNatives) bindings() map[string]vm.NativeFunc {
+	return map[string]vm.NativeFunc{
+		"GameData.GameData":         n.loadGameData,
+		"LoadGameConfigFile":        n.loadGameData,
+		"GameData.GetOffset":        n.getOffset,
+		"GameConfGetOffset":         n.getOffset,
+		"StartPrepSDKCall":          n.startPrepSDKCall,
+		"PrepSDKCall_SetFromConf":   n.prepSDKCallSetFromConf,
+		"PrepSDKCall_AddParameter":  n.prepSDKCallAddParameter,
+		"PrepSDKCall_SetReturnInfo": n.prepSDKCallSetReturnInfo,
+		"EndPrepSDKCall":            n.endPrepSDKCall,
+		"DynamicHook.FromConf":      n.dynamicHookFromConf,
+		"DynamicDetour.FromConf":    n.dynamicDetourFromConf,
+		"DynamicDetour.Enable":      n.enableDetour,
+		"DynamicDetour.Disable":     n.disableDetour,
+		"DynamicHook.HookGamerules": n.hookGamerules,
+	}
+}
+
+// gameData returns the gamedata behind handle argument arg.
+func (n *gameDataNatives) gameData(c vm.Call, arg int) *gameData {
+	g, ok := n.s.handles.get(c, arg).(*gameData)
+	if !ok {
+		c.Throw("handle %x is not a GameData", c.Arg(arg))
+	}
+	return g
+}
+
+// hook returns the DynamicHook or DynamicDetour behind handle argument 1.
+func (n *gameDataNatives) hook(c vm.Call) *dynamicHook {
+	hook, ok := n.s.handles.get(c, 1).(*dynamicHook)
+	if !ok {
+		c.Throw("handle %x is not a DynamicHook or DynamicDetour", c.Arg(1))
+	}
+	return hook
+}
+
+// GameData(const char[] file) reads gamedata/<file>.txt under the game root.
+func (n *gameDataNatives) loadGameData(c vm.Call) int32 {
+	file := c.String(1)
+	path := filepath.Join(n.s.gameRoot, "gamedata", file+".txt")
+	if _, err := os.Stat(path); err != nil {
+		c.Throw("unable to open gamedata file %q: %v", file, err)
+	}
+	root, err := keyvalues.ParseFile(path)
+	if err != nil {
+		c.Throw("unable to parse gamedata file %q: %v", file, err)
+	}
+	return n.s.handles.alloc(newGameData(file, root))
+}
+
+// GameData.GetOffset(const char[] key)
+func (n *gameDataNatives) getOffset(c vm.Call) int32 {
+	return n.gameData(c, 1).offset(c.String(2))
+}
+
+// StartPrepSDKCall(SDKCallType type)
+func (n *gameDataNatives) startPrepSDKCall(c vm.Call) int32 {
+	n.s.sdkCall = newSDKCall(c.Arg(1))
+	return 0
+}
+
+// preparing returns the SDK call being prepared.
+func (n *gameDataNatives) preparing(c vm.Call) *sdkCall {
+	if n.s.sdkCall == nil {
+		c.Throw("no SDK call is being prepared (call StartPrepSDKCall first)")
+	}
+	return n.s.sdkCall
+}
+
+// PrepSDKCall_SetFromConf(Handle gameconf, SDKFuncConfSource source, const char[] name)
+func (n *gameDataNatives) prepSDKCallSetFromConf(c vm.Call) int32 {
+	call := n.preparing(c)
+	g := n.gameData(c, 1)
+	name := c.String(3)
+	section := map[int32]string{sdkConfVirtual: "Offsets", sdkConfSignature: "Signatures", sdkConfAddress: "Addresses"}[c.Arg(2)]
+	call.name = name
+	call.resolved = section != "" && g.entry(section, name) != nil
+	return vm.Bool(call.resolved)
+}
+
+// PrepSDKCall_AddParameter(SDKType type, SDKPassMethod pass, int decflags=0, int encflags=0)
+func (n *gameDataNatives) prepSDKCallAddParameter(c vm.Call) int32 {
+	call := n.preparing(c)
+	call.params = append(call.params, c.Arg(1))
+	return 0
+}
+
+// PrepSDKCall_SetReturnInfo(SDKType type, SDKPassMethod pass, int decflags=0, int encflags=0)
+func (n *gameDataNatives) prepSDKCallSetReturnInfo(c vm.Call) int32 {
+	n.preparing(c)
+	return 0
+}
+
+// EndPrepSDKCall() returns null when the call's gamedata entry was not found, like SourceMod.
+func (n *gameDataNatives) endPrepSDKCall(c vm.Call) int32 {
+	call := n.preparing(c)
+	n.s.sdkCall = nil
+	if !call.resolved {
+		return 0
+	}
+	return n.s.handles.alloc(call)
+}
+
+// DynamicHook.FromConf(GameData gameconf, const char[] name) returns null when
+// the function or its offset is missing from gamedata.
+func (n *gameDataNatives) dynamicHookFromConf(c vm.Call) int32 {
+	name := c.String(2)
+	if !n.gameData(c, 1).resolvesFunction(name, false) {
+		return 0
+	}
+	return n.s.handles.alloc(newDynamicHook(name, false))
+}
+
+// DynamicDetour.FromConf(GameData gameconf, const char[] name) returns null when
+// the function or its signature is missing from gamedata.
+func (n *gameDataNatives) dynamicDetourFromConf(c vm.Call) int32 {
+	name := c.String(2)
+	if !n.gameData(c, 1).resolvesFunction(name, true) {
+		return 0
+	}
+	return n.s.handles.alloc(newDynamicHook(name, true))
+}
+
+// DynamicDetour.Enable(HookMode mode, DHookCallback callback)
+func (n *gameDataNatives) enableDetour(c vm.Call) int32 {
+	n.hook(c).callbacks[c.Arg(2)] = c.Func(3)
+	return 1
+}
+
+// DynamicDetour.Disable(HookMode mode, DHookCallback callback)
+func (n *gameDataNatives) disableDetour(c vm.Call) int32 {
+	hook := n.hook(c)
+	if _, ok := hook.callbacks[c.Arg(2)]; !ok {
+		return 0
+	}
+	delete(hook.callbacks, c.Arg(2))
+	return 1
+}
+
+// DynamicHook.HookGamerules(HookMode mode, DHookCallback callback, DHookRemovalCB removalcb=INVALID_FUNCTION)
+func (n *gameDataNatives) hookGamerules(c vm.Call) int32 {
+	hook := n.hook(c)
+	hook.gamerules = true
+	hook.callbacks[c.Arg(2)] = c.Func(3)
+	return 1
+}

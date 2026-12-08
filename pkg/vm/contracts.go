@@ -23,6 +23,9 @@ type Plugin interface {
 	IsValidFunc(fn FuncID) bool
 	// NullFunc returns the value the plugin uses for INVALID_FUNCTION.
 	NullFunc() FuncID
+	// Pubvar returns the address of the public variable named name, such as
+	// MaxClients, which the host writes.
+	Pubvar(name string) (int32, bool)
 
 	// Invoke calls a plugin function and returns its return value. Arguments
 	// may be int, int32, bool, float32, float64 or FuncID (by value), string

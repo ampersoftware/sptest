@@ -63,6 +63,15 @@ func (p *plugin) NullFunc() FuncID {
 	return -1
 }
 
+func (p *plugin) Pubvar(name string) (int32, bool) {
+	for _, pubvar := range p.image.Pubvars() {
+		if pubvar.Name == name {
+			return int32(pubvar.Address), true
+		}
+	}
+	return 0, false
+}
+
 func (p *plugin) Invoke(fn FuncID, args ...any) (result int32, err error) {
 	if !p.IsValidFunc(fn) {
 		return 0, fmt.Errorf("%w: %#x", ErrInvalidFunction, int32(fn))

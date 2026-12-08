@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/pkg/keyvalues"
 )
 
 // gameDataSections are the sections of a gamedata file the fake reads.

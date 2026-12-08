@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/pkg/console"
 )
 
 func TestNewTestCommand_ReportsEveryTestAndTheSummary(t *testing.T) {

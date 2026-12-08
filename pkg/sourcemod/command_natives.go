@@ -3,7 +3,7 @@ package sourcemod
 import (
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func newCommandNatives(s *server) *commandNatives {

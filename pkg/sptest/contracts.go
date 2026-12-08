@@ -19,7 +19,7 @@ package sptest
 import (
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 )
 
 const (

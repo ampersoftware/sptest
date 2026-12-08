@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func newServer() *server {

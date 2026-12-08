@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func TestLoad_AppliesTheOptions(t *testing.T) {

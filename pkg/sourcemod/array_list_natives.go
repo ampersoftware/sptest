@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 func newArrayListNatives(s *server) *arrayListNatives {
 	return &arrayListNatives{s: s}

@@ -5,7 +5,7 @@ import (
 	"hash/fnv"
 	"strconv"
 
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func newEntityNatives(s *server) *entityNatives {

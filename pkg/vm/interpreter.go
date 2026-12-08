@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/MoonlyDays/sptest/pkg/smx"
+	"github.com/ampersoftware/sptest/pkg/smx"
 )
 
 const maxCallDepth = 1000

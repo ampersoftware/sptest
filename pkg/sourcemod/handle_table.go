@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 // firstHandle is the value of the first handle. Handles start well above zero
 // so a plugin that confuses a handle with an index or a bool is more likely

@@ -29,7 +29,7 @@ $ sptest test scripting/myplugin_tests.sp
 ## Installing
 
 ```shell
-go install github.com/MoonlyDays/sptest/cmd/sptest@latest
+go install github.com/ampersoftware/sptest/cmd/sptest@latest
 ```
 
 The SourcePawn compiler and SourceMod's includes are downloaded on first use and cached (`SPTEST_CACHE` overrides

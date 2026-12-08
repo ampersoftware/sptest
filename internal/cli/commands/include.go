@@ -3,8 +3,8 @@ package commands
 import (
 	"path/filepath"
 
-	"github.com/MoonlyDays/sptest/pkg/console"
-	"github.com/MoonlyDays/sptest/pkg/sptest"
+	"github.com/ampersoftware/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 
 // NewIncludeCommand returns `sptest include`, which writes sptest.inc into a

@@ -3,7 +3,7 @@ package sourcemod
 import (
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/pkg/keyvalues"
 )
 
 func TestGameData_MergesGameBlocksAndResolvesFunctions(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/smx"
-	"github.com/MoonlyDays/sptest/pkg/sourcemod"
-	"github.com/MoonlyDays/sptest/pkg/toolchain"
+	"github.com/ampersoftware/sptest/pkg/smx"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/toolchain"
 )
 
 //go:embed include/sptest.inc

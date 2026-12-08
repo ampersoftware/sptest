@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/pkg/console"
 )
 
 func TestNewFetchCommand_ShowsWhereTheToolchainIs(t *testing.T) {

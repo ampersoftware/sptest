@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/MoonlyDays/sptest/pkg/smx"
+	"github.com/ampersoftware/sptest/pkg/smx"
 )
 
 // Load creates a plugin instance from a parsed image. natives binds native

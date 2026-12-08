@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/MoonlyDays/sptest/internal/cli"
+	"github.com/ampersoftware/sptest/internal/cli"
 )
 
 var Version = ""

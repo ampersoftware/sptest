@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/MoonlyDays/sptest/pkg/smx"
+	"github.com/ampersoftware/sptest/pkg/smx"
 )
 
 const defaultMaxLoopIterations = 50_000_000

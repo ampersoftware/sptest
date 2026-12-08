@@ -5,8 +5,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/sourcemod"
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func newTestNatives(server sourcemod.Server) *testNatives {

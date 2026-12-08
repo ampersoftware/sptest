@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoonlyDays/sptest/pkg/console"
-	"github.com/MoonlyDays/sptest/pkg/sptest"
+	"github.com/ampersoftware/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 
 // NewTestCommand returns `sptest test`, which compiles SourcePawn test files

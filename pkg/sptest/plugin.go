@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 )
 
 func newPlugin(t testing.TB, server sourcemod.Server) *plugin {

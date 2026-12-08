@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoonlyDays/sptest/pkg/smx"
-	"github.com/MoonlyDays/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/smx"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 )
 
 const (

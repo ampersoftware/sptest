@@ -4,8 +4,8 @@ import (
 	"math/rand/v2"
 	"path/filepath"
 
-	"github.com/MoonlyDays/sptest/pkg/smx"
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/smx"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 // Load loads a compiled plugin into a new fake server. The plugin does not

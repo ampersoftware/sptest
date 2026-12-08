@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/toolchain"
+	"github.com/ampersoftware/sptest/pkg/toolchain"
 )
 
 // compilePlugin compiles source with SourceMod 1.12's compiler and returns the .smx file.

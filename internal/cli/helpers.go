@@ -2,8 +2,8 @@
 package cli
 
 import (
-	"github.com/MoonlyDays/sptest/internal/cli/commands"
-	"github.com/MoonlyDays/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/internal/cli/commands"
+	"github.com/ampersoftware/sptest/pkg/console"
 )
 
 // NewApplication returns the sptest root command with every subcommand.

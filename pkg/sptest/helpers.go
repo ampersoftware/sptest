@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/MoonlyDays/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 )
 
 // Load compiles the plugin at source and starts it on a fake server the way a

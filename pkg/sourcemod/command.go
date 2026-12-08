@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 func newCommand(name string, callback vm.FuncID, description string, adminFlags int32) *command {
 	return &command{name: name, callback: callback, description: description, adminFlags: adminFlags}

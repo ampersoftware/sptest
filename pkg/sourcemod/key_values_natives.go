@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/keyvalues"
-	"github.com/MoonlyDays/sptest/pkg/vm"
+	"github.com/ampersoftware/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func newKeyValuesNatives(s *server) *keyValuesNatives {

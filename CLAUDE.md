@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 sptest: a framework for testing SourceMod plugins without a game server. It compiles a plugin with the real SourcePawn
 compiler, runs the bytecode in a SourcePawn VM written in pure Go on a fake SourceMod server, and runs tests written in
-SourcePawn (`Test_` functions using `sptest.inc`) or Go. Module `github.com/MoonlyDays/sptest`, no cgo.
+SourcePawn (`Test_` functions using `sptest.inc`) or Go. Module `github.com/ampersoftware/sptest`, no cgo.
 
 ## Commands
 
@@ -37,14 +37,14 @@ it), so only the first run needs network access.
   access), `call` is what a native receives, `coreNatives` implements `float.inc`. Script errors travel as a
   `scriptPanic` and surface from `Invoke` as a `*RuntimeError` with the SourcePawn call stack.
 
-- `pkg/keyvalues` — Valve KeyValues parser (gamedata, configs).
-- `pkg/sourcemod` — the fake server. `server` holds the game state (entities, convars, timers, events, commands,
+- `pkg/keyvalues` ï¿½ Valve KeyValues parser (gamedata, configs).
+- `pkg/sourcemod` ï¿½ the fake server. `server` holds the game state (entities, convars, timers, events, commands,
   handles) and drives the plugin through its forwards; each `*_natives` struct binds one area of natives to it.
   Natives it does not model stay unbound on purpose, so plugins fail naming them rather than getting invented answers.
-- `pkg/sptest` — compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,
+- `pkg/sptest` ï¿½ compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,
   and runs each `Test_` function on a fresh server (`suite`); `test_natives` implements `sptest.inc`. `Load` and
   `Plugin` are the Go test API.
-- `pkg/console`, `internal/cli` — the CLI, after nodex-agent's console package: cobra + fang commands built with
+- `pkg/console`, `internal/cli` ï¿½ the CLI, after nodex-agent's console package: cobra + fang commands built with
   `console.NewCommand(name, handler)`, Laravel-style `Components` for output, one `NewXCommand()` per file in
   `internal/cli/commands`, `cmd/sptest/main.go` only calls `cli.NewApplication(Version)`.
 

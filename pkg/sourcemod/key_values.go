@@ -3,7 +3,7 @@ package sourcemod
 import (
 	"strings"
 
-	"github.com/MoonlyDays/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/pkg/keyvalues"
 )
 
 func newKeyValues(root *keyvalues.Node) *keyValues {

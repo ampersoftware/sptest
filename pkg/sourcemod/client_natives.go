@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 func newClientNatives(s *server) *clientNatives {
 	return &clientNatives{s: s}

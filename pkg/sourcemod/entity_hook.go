@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 func newEntityHook(kind int32, callback vm.FuncID) entityHook {
 	return entityHook{kind: kind, callback: callback}

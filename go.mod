@@ -1,4 +1,4 @@
-module github.com/MoonlyDays/sptest
+module github.com/ampersoftware/sptest
 
 go 1.27.4
 

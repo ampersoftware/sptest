@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 func newConVar(s *server, name, value, description string, flags int32) *conVar {
 	return &conVar{s: s, name: name, value: value, defaultValue: value, description: description, flags: flags}

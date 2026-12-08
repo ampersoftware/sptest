@@ -1,6 +1,6 @@
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 func newDynamicHook(name string, detour bool) *dynamicHook {
 	return &dynamicHook{name: name, detour: detour, callbacks: map[int32]vm.FuncID{}}

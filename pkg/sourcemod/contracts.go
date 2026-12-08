@@ -7,7 +7,7 @@
 // made-up answer.
 package sourcemod
 
-import "github.com/MoonlyDays/sptest/pkg/vm"
+import "github.com/ampersoftware/sptest/pkg/vm"
 
 const (
 	// TickInterval is the length of one server frame in seconds (TF2's 66.67 tick rate).

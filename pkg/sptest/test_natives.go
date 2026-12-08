@@ -27,7 +27,6 @@ func (n *testNatives) bindings() map[string]vm.NativeFunc {
 		"Wait":                    n.wait,
 		"Advance":                 n.advance,
 		"StartMap":                n.startMap,
-		"TriggerEvent":            n.triggerEvent,
 		"Assert":                  n.assert,
 		"AssertEquals":            n.assertEquals,
 		"AssertFloatEquals":       n.assertFloatEquals,
@@ -98,19 +97,6 @@ func (n *testNatives) advance(c vm.Call) int32 {
 // StartMap(const char[] map)
 func (n *testNatives) startMap(c vm.Call) int32 {
 	n.check(c, n.server.StartMap(c.String(1)))
-	return 0
-}
-
-// TriggerEvent(const char[] name, any ...) with key/value string pairs.
-func (n *testNatives) triggerEvent(c vm.Call) int32 {
-	if (c.Count()-1)%2 != 0 {
-		c.Throw("event fields must come in key/value pairs")
-	}
-	fields := map[string]any{}
-	for i := 2; i < c.Count(); i += 2 {
-		fields[c.String(i)] = c.String(i + 1)
-	}
-	n.check(c, n.server.FireEvent(c.String(1), fields))
 	return 0
 }
 

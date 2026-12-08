@@ -214,24 +214,28 @@ func (s *server) FireEvent(name string, fields map[string]any) error {
 	})
 }
 
-// fireEvent runs an event's pre hooks, which can block it by returning
-// Plugin_Handled or higher, then its post hooks.
+// fireEvent fires a new event with the given fields.
 func (s *server) fireEvent(name string, fields map[string]any) {
-	hooks := slices.Clone(s.events[strings.ToLower(name)])
 	e := newEvent(name, fields)
-	handle := s.handles.alloc(e)
+	s.dispatchEvent(e, s.handles.alloc(e))
+}
+
+// dispatchEvent runs an event's pre hooks, which can block it by returning
+// Plugin_Handled or higher, then its post hooks, and closes its handle.
+func (s *server) dispatchEvent(e *event, handle int32) {
 	defer s.handles.free(handle)
+	hooks := slices.Clone(s.events[strings.ToLower(e.name)])
 	for _, hook := range hooks {
-		if hook.mode == eventHookModePre && s.call(hook.callback, handle, name, e.dontBroadcast) >= pluginHandled {
+		if hook.mode == eventHookModePre && s.call(hook.callback, handle, e.name, e.dontBroadcast) >= pluginHandled {
 			return
 		}
 	}
 	for _, hook := range hooks {
 		switch hook.mode {
 		case eventHookModePost:
-			s.call(hook.callback, handle, name, e.dontBroadcast)
+			s.call(hook.callback, handle, e.name, e.dontBroadcast)
 		case eventHookModePostNoCopy:
-			s.call(hook.callback, int32(0), name, e.dontBroadcast)
+			s.call(hook.callback, int32(0), e.name, e.dontBroadcast)
 		}
 	}
 }

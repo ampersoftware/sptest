@@ -108,3 +108,20 @@ public void Test_Anything() {}
 		t.Errorf("Run() = %v, want the OnPluginStart error", result.Err)
 	}
 }
+
+func TestSuite_FailsTestsWhenAHookTheyTriggerRaisesAnError(t *testing.T) {
+	path := writeSource(t, `
+#include <sptest>
+public void OnPluginStart() { HookEvent("round_start", OnRound); }
+void OnRound(Event event, const char[] name, bool dontBroadcast) { int a[1]; int i = 3; a[i] = 1; }
+public void Test_FiresTheEvent() { CreateEvent("round_start").Fire(); }
+`, "")
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result := suite.Run("Test_FiresTheEvent"); result.Passed() || !strings.Contains(result.Err.Error(), "OnRound") {
+		t.Errorf("Run() = %v, want the OnRound error", result.Err)
+	}
+}

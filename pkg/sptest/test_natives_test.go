@@ -36,7 +36,9 @@ public void Test_Natives()
 	AssertEntityDoesntExist("func_smokevolume");
 	AssertEntityCount("prop_dynamic", 2);
 
-	TriggerEvent("player_death", "userid", "4");
+	Event event = CreateEvent("player_death");
+	event.SetInt("userid", 4);
+	event.Fire();
 	AssertOutputContains("death 4 player_death");
 
 	AssertEquals(0, g_Fired);
@@ -76,7 +78,6 @@ public void Test_ConVar() { AssertConVar("missing", "1"); }
 public void Test_Output() { AssertOutputContains("hello"); }
 public void Test_FailState() { AssertFailState(); }
 public void Test_Fail() { Fail("gave up on %s", "this"); }
-public void Test_EventPairs() { TriggerEvent("player_death", "userid"); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -92,7 +93,6 @@ public void Test_EventPairs() { TriggerEvent("player_death", "userid"); }
 		"Test_Output":       `expected output containing "hello"`,
 		"Test_FailState":    "expected the plugin to call SetFailState, but it did not",
 		"Test_Fail":         "gave up on this",
-		"Test_EventPairs":   "key/value pairs",
 	}
 
 	for name, message := range want {

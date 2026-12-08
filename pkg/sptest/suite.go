@@ -75,8 +75,12 @@ func (s *suite) run(name string) error {
 		return startErr
 	}
 
+	errorsBefore := len(server.Errors())
 	if _, err = plugin.InvokeName(name); err != nil {
 		return err
+	}
+	if raised := server.Errors()[errorsBefore:]; len(raised) > 0 {
+		return errors.Join(raised...) // from hooks the test triggered, such as an event it fired
 	}
 	if failed && !natives.checkedFailState {
 		return errors.Join(fmt.Errorf("the plugin failed while starting"), startErr)

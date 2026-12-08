@@ -62,10 +62,18 @@ public void Test_AppliesBotConfig()
 | `CreateEntity(classname)` spawns like the map would | `Assert(condition, message, ...)`              |
 | `Wait(frames = 1)` runs frames (deferred removals)  | `AssertEquals(expected, actual, message, ...)` |
 | `Advance(seconds)` runs frames, firing timers       | `AssertFloatEquals` / `AssertStrEquals`        |
-| `TriggerEvent(name, "key", "value", ...)`           | `AssertEntityExists` / `AssertEntityDoesntExist` / `AssertEntityCount` |
-| `SetConVar(name, value)` runs change hooks          | `AssertConVar(name, value)`                    |
-| `StartMap(map)`                                     | `AssertOutputContains(text)`                   |
-| `GameConVar(name, value)` registers a game convar   | `AssertFailState(text)` / `Fail(message, ...)` |
+| `SetConVar(name, value)` runs change hooks          | `AssertEntityExists` / `AssertEntityDoesntExist` / `AssertEntityCount` |
+| `StartMap(map)`                                     | `AssertConVar(name, value)`                    |
+| `GameConVar(name, value)` registers a game convar   | `AssertOutputContains(text)`                   |
+|                                                     | `AssertFailState(text)` / `Fail(message, ...)` |
+
+Game events are fired with SourceMod's own API, which runs the plugin's hooks straight away:
+
+```sourcepawn
+Event event = CreateEvent("player_death");
+event.SetInt("userid", 2);
+event.Fire();   // or FireEvent(event)
+```
 
 `sptest include scripting/include` writes `sptest.inc` where your editor can find it.
 

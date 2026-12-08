@@ -91,3 +91,45 @@ void OnRound(Event event, const char[] name, bool dontBroadcast) { PrintToServer
 		t.Errorf("Output() = %q, want no hook to run", got)
 	}
 }
+
+func TestEventNatives_CreateEventAndFireRunTheHooks(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { HookEvent("player_death", OnDeath); }
+void OnDeath(Event event, const char[] name, bool dontBroadcast)
+{
+	char weapon[16];
+	event.GetString("weapon", weapon, sizeof(weapon));
+	PrintToServer("%s %d %s %d", name, event.GetInt("userid"), weapon, dontBroadcast);
+}
+public void OnMapStart()
+{
+	Event event = CreateEvent("player_death");
+	event.SetInt("userid", 2);
+	event.SetString("weapon", "wrench");
+	event.BroadcastDisabled = true;
+	event.Fire();
+
+	Handle legacy = CreateEvent("player_death");
+	SetEventInt(legacy, "userid", 3);
+	FireEvent(legacy);
+
+	Event cancelled = CreateEvent("player_death");
+	cancelled.Cancel();
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	open := s.handles.count()
+
+	if err := s.StartMap("ctf_2fort"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"player_death 2 wrench 1", "player_death 3  0"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got := s.handles.count(); got != open {
+		t.Errorf("open handles = %d, want %d (every event closed)", got, open)
+	}
+}

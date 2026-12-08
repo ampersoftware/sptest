@@ -64,13 +64,14 @@ native void Advance(float seconds);
  */
 native void StartMap(const char[] map);
 
-/**
- * Fires a game event to the plugin's hooks. Fields follow the name as
- * key/value string pairs:
+/*
+ * Game events are fired with SourceMod's own API, which runs the plugin's
+ * hooks straight away:
  *
- *     TriggerEvent("player_death", "userid", "2", "attacker", "3");
+ *     Event event = CreateEvent("player_death");
+ *     event.SetInt("userid", 2);
+ *     event.Fire();
  */
-native void TriggerEvent(const char[] name, any ...);
 
 /* ------------------------------------------------------------ assertions -- */
 

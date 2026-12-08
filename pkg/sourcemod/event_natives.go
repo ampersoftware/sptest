@@ -20,22 +20,33 @@ type eventNatives struct {
 
 func (n *eventNatives) bindings() map[string]vm.NativeFunc {
 	return map[string]vm.NativeFunc{
-		"HookEvent":       n.hookEvent,
-		"HookEventEx":     n.hookEvent,
-		"UnhookEvent":     n.unhookEvent,
-		"Event.GetInt":    n.getInt,
-		"Event.GetFloat":  n.getFloat,
-		"Event.GetBool":   n.getBool,
-		"Event.GetString": n.getString,
-		"Event.SetInt":    n.set,
-		"Event.SetFloat":  n.setFloat,
-		"Event.SetBool":   n.set,
-		"Event.SetString": n.setString,
-		"Event.GetName":   n.getName,
-		"GetEventInt":     n.getInt,
-		"GetEventFloat":   n.getFloat,
-		"GetEventBool":    n.getBool,
-		"GetEventString":  n.getString,
+		"HookEvent":                   n.hookEvent,
+		"HookEventEx":                 n.hookEvent,
+		"UnhookEvent":                 n.unhookEvent,
+		"Event.GetInt":                n.getInt,
+		"Event.GetFloat":              n.getFloat,
+		"Event.GetBool":               n.getBool,
+		"Event.GetString":             n.getString,
+		"Event.SetInt":                n.set,
+		"Event.SetFloat":              n.setFloat,
+		"Event.SetBool":               n.set,
+		"Event.SetString":             n.setString,
+		"Event.GetName":               n.getName,
+		"GetEventInt":                 n.getInt,
+		"GetEventFloat":               n.getFloat,
+		"GetEventBool":                n.getBool,
+		"GetEventString":              n.getString,
+		"SetEventInt":                 n.set,
+		"SetEventFloat":               n.setFloat,
+		"SetEventBool":                n.set,
+		"SetEventString":              n.setString,
+		"CreateEvent":                 n.createEvent,
+		"Event.Fire":                  n.fire,
+		"FireEvent":                   n.fire,
+		"Event.Cancel":                n.cancel,
+		"CancelCreatedEvent":          n.cancel,
+		"Event.BroadcastDisabled.get": n.broadcastDisabled,
+		"Event.BroadcastDisabled.set": n.setBroadcastDisabled,
 	}
 }
 
@@ -71,6 +82,41 @@ func (n *eventNatives) hookEvent(c vm.Call) int32 {
 	name := strings.ToLower(c.String(1))
 	n.s.events[name] = append(n.s.events[name], newEventHook(c.Func(2), mode))
 	return 1
+}
+
+// CreateEvent(const char[] name, bool force=false) creates an event to fill
+// in and fire. Every event name exists, since the fake has no game resource files.
+func (n *eventNatives) createEvent(c vm.Call) int32 {
+	return n.s.handles.alloc(newEvent(c.String(1), nil))
+}
+
+// Event.Fire(bool dontBroadcast=false) / FireEvent(Handle event, bool dontBroadcast=false)
+// runs the event's hooks and closes it.
+func (n *eventNatives) fire(c vm.Call) int32 {
+	e := n.event(c)
+	if c.Count() >= 2 && c.Bool(2) {
+		e.dontBroadcast = true // the argument only adds to BroadcastDisabled
+	}
+	n.s.dispatchEvent(e, c.Arg(1))
+	return 1
+}
+
+// Event.Cancel() / CancelCreatedEvent(Handle event) closes an event without firing it.
+func (n *eventNatives) cancel(c vm.Call) int32 {
+	n.event(c)
+	n.s.handles.free(c.Arg(1))
+	return 0
+}
+
+// Event.BroadcastDisabled.get
+func (n *eventNatives) broadcastDisabled(c vm.Call) int32 {
+	return vm.Bool(n.event(c).dontBroadcast)
+}
+
+// Event.BroadcastDisabled.set
+func (n *eventNatives) setBroadcastDisabled(c vm.Call) int32 {
+	n.event(c).dontBroadcast = c.Bool(2)
+	return 0
 }
 
 // UnhookEvent(const char[] name, EventHook callback, EventHookMode mode=EventHookMode_Post)

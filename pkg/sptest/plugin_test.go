@@ -3,6 +3,8 @@ package sptest
 import (
 	"strings"
 	"testing"
+
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 )
 
 func TestPlugin_DrivesTheServerAndAssertsWhatHappened(t *testing.T) {
@@ -63,5 +65,57 @@ func TestPlugin_AssertionsReportFailuresToTheTest(t *testing.T) {
 		if !strings.Contains(recorder.errors[i], message) {
 			t.Errorf("errors[%d] = %q, want %q", i, recorder.errors[i], message)
 		}
+	}
+}
+
+func TestPlugin_DrivesClientsCommandsAndDamage(t *testing.T) {
+	path := writeSource(t, `
+#include <sdktools>
+#include <sdkhooks>
+public void OnPluginStart() { RegConsoleCmd("sm_hello", OnHello); }
+public Action OnHello(int client, int args) { ReplyToCommand(client, "hello %N", client); return Plugin_Handled; }
+public void OnClientPutInServer(int client) { ClientCommand(client, "retry"); }
+public void OnEntityCreated(int entity, const char[] classname)
+{
+	SDKHook(entity, SDKHook_OnTakeDamage, OnTakeDamage);
+	SetVariantInt(42);
+	AcceptEntityInput(entity, "SetTime");
+}
+public Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
+{
+	damage *= 2.0;
+	return Plugin_Changed;
+}
+`, "")
+
+	p := Load(t, path)
+	client := p.ConnectClient("Alice", sourcemod.ClientHuman)
+	timer := p.CreateEntity("team_round_timer")
+	dealt := p.DamageEntity(timer, client, 5)
+
+	p.RunCommand(client, "sm_hello").
+		AssertOutputContains("[console #1] hello Alice").
+		AssertCalled(`ClientCommand(1, "retry")`).
+		AssertNotCalled("SDKCall").
+		AssertEntityInput(timer, "SetTime", "42").
+		DisconnectClient(client)
+
+	if dealt != 10 || p.Server().IsClientInGame(client) {
+		t.Errorf("DamageEntity() = %v, IsClientInGame() = %v, want 10, false", dealt, p.Server().IsClientInGame(client))
+	}
+}
+
+func TestPlugin_CallAndInputAssertionsReportFailures(t *testing.T) {
+	path := writeSource(t, `public void OnPluginStart() {}`, "")
+	recorder := &recordingT{TB: t}
+	p := Load(recorder, path)
+	entity := p.CreateEntity("team_round_timer")
+
+	p.AssertEntityInput(entity, "SetTime", "42").
+		AssertCalled("SDKCall")
+
+	if len(recorder.errors) != 2 || !strings.Contains(recorder.errors[0], "to receive input SetTime") ||
+		!strings.Contains(recorder.errors[1], `expected a call containing "SDKCall"`) {
+		t.Errorf("errors = %q", recorder.errors)
 	}
 }

@@ -1,8 +1,11 @@
 package sptest
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ampersoftware/sptest/pkg/sourcemod"
@@ -10,13 +13,19 @@ import (
 )
 
 func newTestNatives(server sourcemod.Server) *testNatives {
-	return &testNatives{server: server}
+	return &testNatives{server: server, nativeCalls: map[string]int{}, doubles: map[string]bool{}}
 }
 
 // testNatives implements sptest.inc for one test run.
 type testNatives struct {
 	server           sourcemod.Server
-	checkedFailState bool // the test called AssertFailState
+	checkedFailState bool            // the test called AssertFailState
+	assertions       int             // how many assertions the test made
+	warnings         []string        // what the test reported with Warn
+	skipped          bool            // the test called Skip
+	skipReason       string          // the reason it gave Skip
+	nativeCalls      map[string]int  // calls to each mocked, stubbed or spied native
+	doubles          map[string]bool // the natives the test mocked, stubbed or spied on
 }
 
 func (n *testNatives) bindings() map[string]vm.NativeFunc {
@@ -38,6 +47,30 @@ func (n *testNatives) bindings() map[string]vm.NativeFunc {
 		"AssertOutputContains":    n.assertOutputContains,
 		"AssertFailState":         n.assertFailState,
 		"Fail":                    n.fail,
+		"Warn":                    n.warn,
+		"Skip":                    n.skip,
+		"ExpectNoErrors":          n.expectNoErrors,
+		"ConnectClient":           n.connectClient,
+		"DisconnectClient":        n.disconnectClient,
+		"RunCommand":              n.runCommand,
+		"DamageEntity":            n.damageEntity,
+		"CallDetour":              n.callDetour,
+		"DefineItem":              n.defineItem,
+		"SetGameRoot":             n.setGameRoot,
+		"ForceRandomInt":          n.forceRandomInt,
+		"ForceRandomFloat":        n.forceRandomFloat,
+		"CountCalls":              n.countCalls,
+		"AssertEntityInput":       n.assertEntityInput,
+		"AssertCalled":            n.assertCalled,
+		"AssertNotCalled":         n.assertNotCalled,
+		"MockNative":              n.mockNative,
+		"MockNativeIfUsed":        n.mockNativeIfUsed,
+		"AddLibrary":              n.addLibrary,
+		"StubNative":              n.stubNative,
+		"SpyNative":               n.spyNative,
+		"NativeCalls":             n.countNativeCalls,
+		"AssertNativeCalled":      n.assertNativeCalled,
+		"AssertNativeNotCalled":   n.assertNativeNotCalled,
 	}
 }
 
@@ -102,6 +135,7 @@ func (n *testNatives) startMap(c vm.Call) int32 {
 
 // Assert(bool condition, const char[] message = "", any ...)
 func (n *testNatives) assert(c vm.Call) int32 {
+	n.assertions++
 	if !c.Bool(1) {
 		n.failure(c, 2, "expected the condition to be true")
 	}
@@ -110,6 +144,7 @@ func (n *testNatives) assert(c vm.Call) int32 {
 
 // AssertEquals(any expected, any actual, const char[] message = "", any ...)
 func (n *testNatives) assertEquals(c vm.Call) int32 {
+	n.assertions++
 	if c.Arg(1) != c.Arg(2) {
 		n.failure(c, 3, fmt.Sprintf("expected %d, got %d", c.Arg(1), c.Arg(2)))
 	}
@@ -118,6 +153,7 @@ func (n *testNatives) assertEquals(c vm.Call) int32 {
 
 // AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any ...)
 func (n *testNatives) assertFloatEquals(c vm.Call) int32 {
+	n.assertions++
 	tolerance := float32(0.0001)
 	if c.Count() >= 3 {
 		tolerance = c.Float(3)
@@ -130,6 +166,7 @@ func (n *testNatives) assertFloatEquals(c vm.Call) int32 {
 
 // AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any ...)
 func (n *testNatives) assertStrEquals(c vm.Call) int32 {
+	n.assertions++
 	if c.String(1) != c.String(2) {
 		n.failure(c, 3, fmt.Sprintf("expected %q, got %q", c.String(1), c.String(2)))
 	}
@@ -138,6 +175,7 @@ func (n *testNatives) assertStrEquals(c vm.Call) int32 {
 
 // AssertEntityExists(const char[] classname)
 func (n *testNatives) assertEntityExists(c vm.Call) int32 {
+	n.assertions++
 	if len(n.server.Entities(c.String(1))) == 0 {
 		n.failure(c, 0, fmt.Sprintf("expected an entity %q to exist, found none", c.String(1)))
 	}
@@ -146,6 +184,7 @@ func (n *testNatives) assertEntityExists(c vm.Call) int32 {
 
 // AssertEntityDoesntExist(const char[] classname)
 func (n *testNatives) assertEntityDoesntExist(c vm.Call) int32 {
+	n.assertions++
 	if indexes := n.server.Entities(c.String(1)); len(indexes) > 0 {
 		n.failure(c, 0, fmt.Sprintf("expected no entity %q, found %d (indexes %v)", c.String(1), len(indexes), indexes))
 	}
@@ -154,6 +193,7 @@ func (n *testNatives) assertEntityDoesntExist(c vm.Call) int32 {
 
 // AssertEntityCount(const char[] classname, int count)
 func (n *testNatives) assertEntityCount(c vm.Call) int32 {
+	n.assertions++
 	if count := len(n.server.Entities(c.String(1))); count != c.Int(2) {
 		n.failure(c, 0, fmt.Sprintf("expected %d entities %q, found %d", c.Int(2), c.String(1), count))
 	}
@@ -162,6 +202,7 @@ func (n *testNatives) assertEntityCount(c vm.Call) int32 {
 
 // AssertConVar(const char[] name, const char[] value)
 func (n *testNatives) assertConVar(c vm.Call) int32 {
+	n.assertions++
 	name, value := c.String(1), c.String(2)
 	conVar, ok := n.server.ConVar(name)
 	switch {
@@ -175,6 +216,7 @@ func (n *testNatives) assertConVar(c vm.Call) int32 {
 
 // AssertOutputContains(const char[] text)
 func (n *testNatives) assertOutputContains(c vm.Call) int32 {
+	n.assertions++
 	output := n.server.Output()
 	for _, line := range output {
 		if strings.Contains(line, c.String(1)) {
@@ -187,6 +229,7 @@ func (n *testNatives) assertOutputContains(c vm.Call) int32 {
 
 // AssertFailState(const char[] text = "")
 func (n *testNatives) assertFailState(c vm.Call) int32 {
+	n.assertions++
 	n.checkedFailState = true
 	text := ""
 	if c.Count() >= 1 {
@@ -202,8 +245,322 @@ func (n *testNatives) assertFailState(c vm.Call) int32 {
 	return 0
 }
 
+// Warn(const char[] message, any ...)
+func (n *testNatives) warn(c vm.Call) int32 {
+	n.warnings = append(n.warnings, sourcemod.Format(c, 1))
+	return 0
+}
+
+// Skip(const char[] reason, any ...)
+func (n *testNatives) skip(c vm.Call) int32 {
+	n.skipped = true
+	n.skipReason = sourcemod.Format(c, 1)
+	c.Throw("skipped: %s", n.skipReason) // ends the test; the suite reports it as skipped, not failed
+	return 0
+}
+
+// ExpectNoErrors()
+//
+// The test fails on any error anyway; this states that not raising one is
+// what the test checks, so it counts as an assertion.
+func (n *testNatives) expectNoErrors(vm.Call) int32 {
+	n.assertions++
+	return 0
+}
+
 // Fail(const char[] message, any ...)
 func (n *testNatives) fail(c vm.Call) int32 {
 	c.Throw("%s", sourcemod.Format(c, 1))
+	return 0
+}
+
+// ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)
+func (n *testNatives) connectClient(c vm.Call) int32 {
+	kind, accountID := sourcemod.ClientHuman, 0
+	if c.Count() >= 2 {
+		kind = sourcemod.ClientKind(c.Arg(2))
+	}
+	if c.Count() >= 3 {
+		accountID = c.Int(3)
+	}
+	client, err := n.server.ConnectClient(c.String(1), kind, accountID)
+	n.check(c, err)
+	return int32(client)
+}
+
+// DisconnectClient(int client)
+func (n *testNatives) disconnectClient(c vm.Call) int32 {
+	n.check(c, n.server.DisconnectClient(c.Int(1)))
+	return 0
+}
+
+// RunCommand(int client, const char[] command, any ...)
+func (n *testNatives) runCommand(c vm.Call) int32 {
+	n.check(c, n.server.RunCommand(c.Int(1), sourcemod.Format(c, 2)))
+	return 0
+}
+
+// DamageEntity(int victim, int attacker, float damage, int damageType = 0)
+func (n *testNatives) damageEntity(c vm.Call) int32 {
+	damageType := 0
+	if c.Count() >= 4 {
+		damageType = c.Int(4)
+	}
+	dealt, err := n.server.DamageEntity(c.Int(1), c.Int(2), c.Float(3), damageType)
+	n.check(c, err)
+	return vm.Float(dealt)
+}
+
+// CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...)
+// reads each variadic argument by the type gamedata gives it: a vector is a
+// float[3], a string a char[], anything else one cell.
+func (n *testNatives) callDetour(c vm.Call) int32 {
+	name := c.String(1)
+	argTypes, ok := n.server.DetourArgTypes(name)
+	if !ok {
+		c.Throw("the plugin has not created a detour of %q", name)
+	}
+	this := int32(0)
+	if c.Count() >= 3 {
+		this = c.Arg(3)
+	}
+	if c.Count()-3 != len(argTypes) {
+		c.Throw("%s takes %d arguments, got %d", name, len(argTypes), max(c.Count()-3, 0))
+	}
+	params := make([]any, len(argTypes))
+	for i, argType := range argTypes {
+		arg := 4 + i
+		switch argType {
+		case "vector", "vectorptr":
+			cells := c.Array(arg, 3)
+			params[i] = [3]float32{vm.CellFloat(cells[0]), vm.CellFloat(cells[1]), vm.CellFloat(cells[2])}
+		case "charptr", "string":
+			params[i] = c.String(arg)
+		case "float":
+			params[i] = vm.CellFloat(c.Ref(arg))
+		default:
+			params[i] = c.Ref(arg)
+		}
+	}
+	result, value, err := n.server.CallDetour(name, this, params...)
+	n.check(c, err)
+	c.SetRef(2, value)
+	return result
+}
+
+// DefineItem(int itemDefIndex, int slot)
+func (n *testNatives) defineItem(c vm.Call) int32 {
+	n.server.DefineItem(c.Int(1), c.Int(2))
+	return 0
+}
+
+// SetGameRoot(const char[] path) resolves a relative path against the current game root.
+func (n *testNatives) setGameRoot(c vm.Call) int32 {
+	path := filepath.FromSlash(c.String(1))
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(n.server.GameRoot(), path)
+	}
+	n.server.SetGameRoot(path)
+	return 0
+}
+
+// ForceRandomInt(int value)
+func (n *testNatives) forceRandomInt(c vm.Call) int32 {
+	n.server.ForceRandomInt(c.Int(1))
+	return 0
+}
+
+// ForceRandomFloat(float value)
+func (n *testNatives) forceRandomFloat(c vm.Call) int32 {
+	n.server.ForceRandomFloat(c.Float(1))
+	return 0
+}
+
+// matchingCalls returns the recorded calls containing text.
+func (n *testNatives) matchingCalls(text string) []string {
+	var matches []string
+	for _, call := range n.server.Calls() {
+		if strings.Contains(call, text) {
+			matches = append(matches, call)
+		}
+	}
+	return matches
+}
+
+// CountCalls(const char[] text)
+func (n *testNatives) countCalls(c vm.Call) int32 {
+	return int32(len(n.matchingCalls(c.String(1))))
+}
+
+// AssertEntityInput(int entity, const char[] input, const char[] value = "")
+func (n *testNatives) assertEntityInput(c vm.Call) int32 {
+	n.assertions++
+	entity, input, value := c.Int(1), c.String(2), ""
+	if c.Count() >= 3 {
+		value = c.String(3)
+	}
+	inputs := n.server.EntityInputs(entity)
+	for _, received := range inputs {
+		if strings.EqualFold(received.Name, input) && (value == "" || received.Value == value) {
+			return 0
+		}
+	}
+	expected := input
+	if value != "" {
+		expected += "(" + value + ")"
+	}
+	n.failure(c, 0, fmt.Sprintf("expected entity %d to receive input %s, got %v", entity, expected, inputs))
+	return 0
+}
+
+// AssertCalled(const char[] text)
+func (n *testNatives) assertCalled(c vm.Call) int32 {
+	n.assertions++
+	if len(n.matchingCalls(c.String(1))) == 0 {
+		n.failure(c, 0, fmt.Sprintf("expected a call containing %q, got %q", c.String(1), n.server.Calls()))
+	}
+	return 0
+}
+
+// AssertNotCalled(const char[] text)
+func (n *testNatives) assertNotCalled(c vm.Call) int32 {
+	n.assertions++
+	if matches := n.matchingCalls(c.String(1)); len(matches) > 0 {
+		n.failure(c, 0, fmt.Sprintf("expected no call containing %q, got %q", c.String(1), matches))
+	}
+	return 0
+}
+
+// importedNative returns the native name string argument 1 gives, raising a
+// script error unless the plugin imports it, which catches a misspelt name.
+func (n *testNatives) importedNative(c vm.Call) string {
+	name := c.String(1)
+	if !slices.Contains(c.Plugin().Natives(), name) {
+		c.Throw("the plugin does not use a native called %q", name)
+	}
+	return name
+}
+
+// double binds fn to the native called name, counting its calls.
+func (n *testNatives) double(plugin vm.Plugin, name string, fn vm.NativeFunc) {
+	n.doubles[name] = true
+	plugin.Bind(name, func(c vm.Call) int32 {
+		n.nativeCalls[name]++
+		return fn(c)
+	})
+}
+
+// MockNative(const char[] name, Function fake) makes the native call fake
+// with the arguments it was called with, cell for cell: the fake and the
+// plugin share their memory, so a fake declared with the native's parameters
+// reads strings and arrays and writes references as the native would.
+func (n *testNatives) mockNative(c vm.Call) int32 {
+	n.mock(c, n.importedNative(c))
+	return 0
+}
+
+// MockNativeIfUsed(const char[] name, Function fake) mocks the native when
+// the plugin uses it and returns whether it did, for fakes of a whole
+// extension, most of whose natives a plugin never calls.
+func (n *testNatives) mockNativeIfUsed(c vm.Call) int32 {
+	name := c.String(1)
+	if !slices.Contains(c.Plugin().Natives(), name) {
+		return 0
+	}
+	n.mock(c, name)
+	return 1
+}
+
+// mock binds the native called name to the fake function argument 2 gives.
+func (n *testNatives) mock(c vm.Call, name string) {
+	fake := c.Func(2)
+	if !c.Plugin().IsValidFunc(fake) {
+		c.Throw("the fake for %s is not a function", name)
+	}
+	n.double(c.Plugin(), name, func(call vm.Call) int32 {
+		args := make([]any, call.Count())
+		for i := range args {
+			args[i] = call.Arg(i + 1)
+		}
+		result, err := call.Plugin().Invoke(fake, args...)
+		if runtimeErr := (*vm.RuntimeError)(nil); errors.As(err, &runtimeErr) {
+			call.Throw("%s", runtimeErr.Message)
+		} else if err != nil {
+			call.Throw("%v", err)
+		}
+		return result
+	})
+}
+
+// AddLibrary(const char[] name)
+func (n *testNatives) addLibrary(c vm.Call) int32 {
+	n.server.AddLibrary(c.String(1))
+	return 0
+}
+
+// StubNative(const char[] name, any value = 0) makes the native do nothing but return value.
+func (n *testNatives) stubNative(c vm.Call) int32 {
+	name, value := n.importedNative(c), int32(0)
+	if c.Count() >= 2 {
+		value = c.Arg(2)
+	}
+	n.double(c.Plugin(), name, func(vm.Call) int32 { return value })
+	return 0
+}
+
+// SpyNative(const char[] name) counts the native's calls and keeps what it does.
+func (n *testNatives) spyNative(c vm.Call) int32 {
+	name := n.importedNative(c)
+	if n.doubles[name] {
+		return 0 // already counted
+	}
+	fn, ok := c.Plugin().Native(name)
+	if !ok {
+		c.Throw("%s is not implemented, so there is nothing to spy on; use MockNative or StubNative", name)
+	}
+	n.double(c.Plugin(), name, fn)
+	return 0
+}
+
+// doubledNative returns the native name string argument 1 gives, raising a
+// script error unless the test mocked, stubbed or spied on it, without which
+// its calls are not counted.
+func (n *testNatives) doubledNative(c vm.Call) string {
+	name := n.importedNative(c)
+	if !n.doubles[name] {
+		c.Throw("calls to %s are not counted; call SpyNative, MockNative or StubNative first", name)
+	}
+	return name
+}
+
+// NativeCalls(const char[] name)
+func (n *testNatives) countNativeCalls(c vm.Call) int32 {
+	return int32(n.nativeCalls[n.doubledNative(c)])
+}
+
+// AssertNativeCalled(const char[] name, int times = -1), where -1 means at least once.
+func (n *testNatives) assertNativeCalled(c vm.Call) int32 {
+	n.assertions++
+	name, times := n.doubledNative(c), -1
+	if c.Count() >= 2 {
+		times = c.Int(2)
+	}
+	calls := n.nativeCalls[name]
+	switch {
+	case times < 0 && calls == 0:
+		n.failure(c, 0, fmt.Sprintf("expected %s to be called, but it was not", name))
+	case times >= 0 && calls != times:
+		n.failure(c, 0, fmt.Sprintf("expected %s to be called %d times, got %d", name, times, calls))
+	}
+	return 0
+}
+
+// AssertNativeNotCalled(const char[] name)
+func (n *testNatives) assertNativeNotCalled(c vm.Call) int32 {
+	n.assertions++
+	name := n.doubledNative(c)
+	if calls := n.nativeCalls[name]; calls > 0 {
+		n.failure(c, 0, fmt.Sprintf("expected %s not to be called, got %d calls", name, calls))
+	}
 	return 0
 }

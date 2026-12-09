@@ -17,7 +17,7 @@ go test ./pkg/vm/ -run '^TestInterpreter_<Behaviour>$'
 gofmt -l -s .                                         # must print nothing; fix with gofmt -w -s .
 go vet ./...
 go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./...   # must print nothing
-go run ./cmd/sptest test path/to/plugin_tests.sp     # run SourcePawn tests
+go run ./cmd/sptest test path/to/plugin_test.sp     # run SourcePawn tests
 go run ./cmd/sptest fetch 1.12                        # fetch the toolchain into the cache
 ```
 
@@ -34,15 +34,18 @@ it), so only the first run needs network access.
   pubvars, natives and debug line info.
 - `pkg/vm` — the interpreter. `memory` is the plugin address space (data, heap growing up, stack growing down),
   `interpreter` runs bytecode and dispatches natives, `plugin` is the host-facing `Plugin` (Invoke, Bind, memory
-  access), `call` is what a native receives, `coreNatives` implements `float.inc`. Script errors travel as a
+  access), `call` is what a native receives, `coreNatives` implements `float.inc`, `coverage` counts the instructions that ran
+  (shared by every plugin loaded from one image) and maps them to source lines through `smx.Image.Lines`. Script errors travel as a
   `scriptPanic` and surface from `Invoke` as a `*RuntimeError` with the SourcePawn call stack.
 
 - `pkg/keyvalues` � Valve KeyValues parser (gamedata, configs).
-- `pkg/sourcemod` � the fake server. `server` holds the game state (entities, convars, timers, events, commands,
-  handles) and drives the plugin through its forwards; each `*_natives` struct binds one area of natives to it.
-  Natives it does not model stay unbound on purpose, so plugins fail naming them rather than getting invented answers.
+- `pkg/sourcemod` � the fake server. `server` holds the game state (entities, clients, convars, timers, events,
+  commands, handles, the fake address space, detours and the log of recorded calls) and drives the plugin through its
+  forwards; each `*_natives` struct binds one area of natives to it. Natives whose effect lives outside the server
+  (SDKCall, ClientCommand, TF2 extension natives) `record` a rendered call that `Calls()` returns. Natives it does not
+  model stay unbound on purpose, so plugins fail naming them rather than getting invented answers.
 - `pkg/sptest` � compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,
-  and runs each `Test_` function on a fresh server (`suite`); `test_natives` implements `sptest.inc`. `Load` and
+  and runs each `Test_` function on a fresh server (`suite`, which also adds up coverage of the plugin's own files); `test_natives` implements `sptest.inc`. `Load` and
   `Plugin` are the Go test API.
 - `pkg/console`, `internal/cli` � the CLI, after nodex-agent's console package: cobra + fang commands built with
   `console.NewCommand(name, handler)`, Laravel-style `Components` for output, one `NewXCommand()` per file in

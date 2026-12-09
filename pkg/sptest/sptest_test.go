@@ -17,7 +17,7 @@ func writeSource(t *testing.T, source, config string) string {
 			t.Fatal(err)
 		}
 	}
-	path := filepath.Join(dir, "plugin_tests.sp")
+	path := filepath.Join(dir, "plugin_test.sp")
 	if err := os.WriteFile(path, []byte("// test file\n"+source), 0o644); err != nil {
 		t.Fatal(err)
 	}

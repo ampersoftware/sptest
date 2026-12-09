@@ -54,6 +54,11 @@ type Suite interface {
 	Tests() []string
 	// Run runs one test on a fresh server and returns how it went.
 	Run(name string) Result
+	// Coverage returns which lines of the plugin the tests run so far ran,
+	// file by file in path order. The test file and files found on the include
+	// path (SourceMod's includes, sptest.inc, include/ directories and
+	// downloaded includes) are left out.
+	Coverage() []FileCoverage
 }
 
 // Plugin is a plugin running on a fake server inside a test. Methods that
@@ -79,6 +84,15 @@ type Plugin interface {
 	FireEvent(name string, fields map[string]any) Plugin
 	// SetConVar sets a convar's value, firing the plugin's change hooks.
 	SetConVar(name, value string) Plugin
+	// ConnectClient connects a client and puts it in game, returning its index.
+	ConnectClient(name string, kind sourcemod.ClientKind) int
+	// DisconnectClient disconnects a client.
+	DisconnectClient(client int) Plugin
+	// RunCommand runs a console command line as client (0 for the server console).
+	RunCommand(client int, line string) Plugin
+	// DamageEntity deals damage through the victim's SDKHooks and returns
+	// the damage dealt, 0 if a hook blocked it.
+	DamageEntity(victim, attacker int, damage float32) float32
 
 	// AssertEntityExists fails the test unless an entity of classname exists.
 	AssertEntityExists(classname string) Plugin
@@ -92,4 +106,12 @@ type Plugin interface {
 	AssertOutputContains(text string) Plugin
 	// AssertFailState fails the test unless the plugin called SetFailState with a message containing text.
 	AssertFailState(text string) Plugin
+	// AssertEntityInput fails the test unless entity received input with
+	// value (any value when value is "").
+	AssertEntityInput(entity int, input, value string) Plugin
+	// AssertCalled fails the test unless a recorded call (see
+	// sourcemod.Server.Calls) contains text.
+	AssertCalled(text string) Plugin
+	// AssertNotCalled fails the test if a recorded call contains text.
+	AssertNotCalled(text string) Plugin
 }

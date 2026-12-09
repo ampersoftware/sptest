@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -23,7 +24,7 @@ func TestConfig_ReadsTheNearestConfigFileAboveTheSource(t *testing.T) {
 	}
 	c := newConfig()
 
-	if err := c.setup(filepath.Join(nested, "plugin_tests.sp"), []Option{WithMap("cp_dustbowl")}); err != nil {
+	if err := c.setup(filepath.Join(nested, "plugin_test.sp"), []Option{WithMap("cp_dustbowl")}); err != nil {
 		t.Fatalf("setup() = %v", err)
 	}
 
@@ -54,7 +55,7 @@ func TestConfig_RejectsAnInvalidConfigFile(t *testing.T) {
 func TestConfig_CompileFailsForAMissingSource(t *testing.T) {
 	path := writeSource(t, "", "")
 
-	_, err := newConfig().compile(filepath.Join(filepath.Dir(path), "missing.sp"))
+	_, _, err := newConfig().compile(filepath.Join(filepath.Dir(path), "missing.sp"))
 
 	if !errors.Is(err, ErrNoSource) {
 		t.Errorf("compile() = %v, want ErrNoSource", err)
@@ -74,7 +75,11 @@ public void OnPluginStart() { Local(); }
 		t.Fatal(err)
 	}
 
-	if _, err := newConfig().compile(path); err != nil {
-		t.Errorf("compile() = %v, want the local include found", err)
+	_, includeDirs, err := newConfig().compile(path)
+	if err != nil {
+		t.Fatalf("compile() = %v, want the local include found", err)
+	}
+	if !slices.Contains(includeDirs, include) || len(includeDirs) < 3 {
+		t.Errorf("compile() include path = %q, want sptest's, %q and SourceMod's", includeDirs, include)
 	}
 }

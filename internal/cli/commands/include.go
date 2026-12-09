@@ -7,8 +7,8 @@ import (
 	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 
-// NewIncludeCommand returns `sptest include`, which writes sptest.inc into a
-// directory so editors can resolve #include <sptest>.
+// NewIncludeCommand returns `sptest include`, which writes sptest.inc and the
+// extension fakes into a directory so editors can resolve #include <sptest>.
 func NewIncludeCommand() console.Command {
 	return console.NewCommand("include", func(c console.Command, args []string) error {
 		dir := filepath.Join("scripting", "include")
@@ -19,10 +19,10 @@ func NewIncludeCommand() console.Command {
 			c.Components().Error(err.Error())
 			return console.ErrFailure
 		}
-		c.Components().Info("Wrote " + filepath.Join(dir, "sptest.inc") + ".")
+		c.Components().Info("Wrote " + filepath.Join(dir, "sptest.inc") + " and the fakes in " + filepath.Join(dir, "sptest") + ".")
 		return nil
 	}).
 		SetUsage("[dir]").
-		SetDescription("Write sptest.inc into a directory (default scripting/include) for editor support.").
+		SetDescription("Write sptest.inc and the extension fakes into a directory (default scripting/include) for editor support.").
 		SetArguments(console.MaximumArgs(1))
 }

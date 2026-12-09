@@ -2,9 +2,13 @@ package sptest
 
 import (
 	"fmt"
+	"io"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/ampersoftware/sptest/pkg/sourcemod"
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 // Load compiles the plugin at source and starts it on a fake server the way a
@@ -20,7 +24,7 @@ func Load(t testing.TB, source string, opts ...Option) Plugin {
 	if err := c.setup(source, opts); err != nil {
 		t.Fatalf("sptest: %v", err)
 	}
-	image, err := c.compile(source)
+	image, _, err := c.compile(source)
 	if err != nil {
 		t.Fatalf("sptest: %v", err)
 	}
@@ -28,6 +32,7 @@ func Load(t testing.TB, source string, opts ...Option) Plugin {
 	if err != nil {
 		t.Fatalf("sptest: loading %s: %v", source, err)
 	}
+	c.bindNatives(server.Plugin())
 	for _, conVar := range c.conVars {
 		server.AddConVar(conVar[0], conVar[1])
 	}
@@ -45,11 +50,11 @@ func Compile(source string, opts ...Option) (Suite, error) {
 	if err := c.setup(source, opts); err != nil {
 		return nil, err
 	}
-	image, err := c.compile(source)
+	image, includeDirs, err := c.compile(source)
 	if err != nil {
 		return nil, err
 	}
-	s := newSuite(c, source, image)
+	s := newSuite(c, source, image, includeDirs)
 	if len(s.Tests()) == 0 {
 		return nil, fmt.Errorf("%w in %s (declare public void Test_Name())", ErrNoTests, source)
 	}
@@ -71,6 +76,39 @@ func RunFile(t *testing.T, source string, opts ...Option) {
 			}
 		})
 	}
+}
+
+// MergeCoverage adds up the coverage of several suites, such as test files
+// that include the same plugin, into one report in path order.
+func MergeCoverage(reports ...[]FileCoverage) []FileCoverage {
+	byPath := map[string]FileCoverage{}
+	for _, report := range reports {
+		for _, file := range report {
+			if existing, ok := byPath[file.Path]; ok {
+				file = existing.merge(file)
+			}
+			byPath[file.Path] = file
+		}
+	}
+	files := make([]FileCoverage, 0, len(byPath))
+	for _, path := range slices.Sorted(maps.Keys(byPath)) {
+		files = append(files, byPath[path])
+	}
+	return files
+}
+
+// WriteLCOV writes files as an LCOV tracefile, which editors (such as VS
+// Code's Coverage Gutters) and CI coverage services read.
+func WriteLCOV(w io.Writer, files []FileCoverage) error {
+	if _, err := io.WriteString(w, "TN:\n"); err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := file.writeLCOV(w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WithVersion compiles the plugin with SourceMod version (such as "1.11" or
@@ -127,8 +165,19 @@ func WithServerOption(opts ...sourcemod.Option) Option {
 	}
 }
 
-// WriteInclude writes sptest.inc into dir, so editors and spcomp outside
-// sptest can resolve #include <sptest>.
+// WithNative binds fn to the native called name before the plugin starts,
+// replacing the fake server's own binding. It stands in for natives of
+// extensions and other plugins the server does not model (SteamWorks,
+// Connect, a library plugin's API), or overrides one it does. In a SourcePawn
+// test file, MockNative and StubNative do the same from the test.
+func WithNative(name string, fn vm.NativeFunc) Option {
+	return func(c *config) {
+		c.natives[name] = fn
+	}
+}
+
+// WriteInclude writes sptest.inc and the extension fakes (sptest/*.inc) into
+// dir, so editors and spcomp outside sptest can resolve #include <sptest>.
 func WriteInclude(dir string) error {
 	return newConfig().writeInclude(dir)
 }

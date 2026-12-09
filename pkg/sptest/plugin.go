@@ -71,6 +71,32 @@ func (p *plugin) SetConVar(name, value string) Plugin {
 	return p
 }
 
+func (p *plugin) ConnectClient(name string, kind sourcemod.ClientKind) int {
+	p.t.Helper()
+	client, err := p.server.ConnectClient(name, kind, 0)
+	p.check("ConnectClient("+name+")", err)
+	return client
+}
+
+func (p *plugin) DisconnectClient(client int) Plugin {
+	p.t.Helper()
+	p.check("DisconnectClient", p.server.DisconnectClient(client))
+	return p
+}
+
+func (p *plugin) RunCommand(client int, line string) Plugin {
+	p.t.Helper()
+	p.check("RunCommand("+line+")", p.server.RunCommand(client, line))
+	return p
+}
+
+func (p *plugin) DamageEntity(victim, attacker int, damage float32) float32 {
+	p.t.Helper()
+	dealt, err := p.server.DamageEntity(victim, attacker, damage, 0)
+	p.check("DamageEntity", err)
+	return dealt
+}
+
 func (p *plugin) AssertEntityExists(classname string) Plugin {
 	p.t.Helper()
 	if len(p.server.Entities(classname)) == 0 {
@@ -127,6 +153,41 @@ func (p *plugin) AssertFailState(text string) Plugin {
 		p.t.Errorf("expected the plugin to fail with %q, but it did not fail", text)
 	case !strings.Contains(message, text):
 		p.t.Errorf("expected the plugin to fail with %q, got %q", text, message)
+	}
+	return p
+}
+
+func (p *plugin) AssertEntityInput(entity int, input, value string) Plugin {
+	p.t.Helper()
+	inputs := p.server.EntityInputs(entity)
+	for _, received := range inputs {
+		if strings.EqualFold(received.Name, input) && (value == "" || received.Value == value) {
+			return p
+		}
+	}
+	p.t.Errorf("expected entity %d to receive input %s %q, got %+v", entity, input, value, inputs)
+	return p
+}
+
+func (p *plugin) AssertCalled(text string) Plugin {
+	p.t.Helper()
+	calls := p.server.Calls()
+	for _, call := range calls {
+		if strings.Contains(call, text) {
+			return p
+		}
+	}
+	p.t.Errorf("expected a call containing %q, got:\n%s", text, strings.Join(calls, "\n"))
+	return p
+}
+
+func (p *plugin) AssertNotCalled(text string) Plugin {
+	p.t.Helper()
+	for _, call := range p.server.Calls() {
+		if strings.Contains(call, text) {
+			p.t.Errorf("expected no call containing %q, got %s", text, call)
+			return p
+		}
 	}
 	return p
 }

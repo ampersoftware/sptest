@@ -1,10 +1,13 @@
 package sptest
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ampersoftware/sptest/pkg/vm"
 )
 
 func TestCompile_FailsForAFileWithoutTests(t *testing.T) {
@@ -25,7 +28,37 @@ public void Test_Two() { AssertEquals(2, 1 + 1); }
 	RunFile(t, path)
 }
 
-func TestWriteInclude_WritesSptestInc(t *testing.T) {
+func TestMergeCoverage_AddsUpTheSameFileAndKeepsOthers(t *testing.T) {
+	report := func(path string, count uint64) []FileCoverage {
+		var line vm.LineCoverage
+		line.Line, line.Count = 3, count
+		return []FileCoverage{newFileCoverage(path, []vm.LineCoverage{line})}
+	}
+
+	merged := MergeCoverage(report("/src/b.sp", 0), report("/src/a.sp", 1), report("/src/b.sp", 2))
+
+	if len(merged) != 2 || merged[0].Path != "/src/a.sp" || merged[1].Path != "/src/b.sp" {
+		t.Fatalf("MergeCoverage() = %+v, want a.sp then b.sp", merged)
+	}
+	if merged[1].Lines[0].Count != 2 {
+		t.Errorf("b.sp line 3 count = %d, want 2", merged[1].Lines[0].Count)
+	}
+}
+
+func TestWriteLCOV_WritesATestNameThenEveryFile(t *testing.T) {
+	var out bytes.Buffer
+
+	if err := WriteLCOV(&out, []FileCoverage{newFileCoverage("/src/a.sp", nil), newFileCoverage("/src/b.sp", nil)}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "TN:\nSF:/src/a.sp\nLF:0\nLH:0\nend_of_record\nSF:/src/b.sp\nLF:0\nLH:0\nend_of_record\n"
+	if out.String() != want {
+		t.Errorf("WriteLCOV() = %q, want %q", out.String(), want)
+	}
+}
+
+func TestWriteInclude_WritesSptestIncAndTheFakes(t *testing.T) {
 	writeSource(t, "", "")
 	dir := filepath.Join(t.TempDir(), "include")
 
@@ -33,8 +66,10 @@ func TestWriteInclude_WritesSptestInc(t *testing.T) {
 		t.Fatalf("WriteInclude() = %v", err)
 	}
 
-	if _, err := os.Stat(filepath.Join(dir, "sptest.inc")); err != nil {
-		t.Errorf("sptest.inc not written: %v", err)
+	for _, name := range []string{"sptest.inc", "sptest/tf2attributes.inc", "sptest/tf_econ_data.inc", "sptest/tf2items.inc"} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+			t.Errorf("%s not written: %v", name, err)
+		}
 	}
 }
 
@@ -45,4 +80,14 @@ public void OnPluginStart() { FindConVar("tf_bot_quota").SetInt(16); }
 
 	Load(t, path, WithConVar("tf_bot_quota", "0"), WithVersion(DefaultVersion), WithIncludeDir(t.TempDir()), WithServerOption()).
 		AssertConVar("tf_bot_quota", "16")
+}
+
+func TestWithNative_BindsAFakeBeforeThePluginStarts(t *testing.T) {
+	path := writeSource(t, `
+native int Connect_GetCount();
+public void OnPluginStart() { PrintToServer("count %d", Connect_GetCount()); }
+`, "")
+
+	Load(t, path, WithNative("Connect_GetCount", func(c vm.Call) int32 { return 42 })).
+		AssertOutputContains("count 42")
 }

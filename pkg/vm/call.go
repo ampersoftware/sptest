@@ -2,13 +2,14 @@ package vm
 
 import "fmt"
 
-func newCall(plugin Plugin, mem *memory, params int32, name string) *call {
-	return &call{plugin: plugin, mem: mem, params: params, name: name}
+func newCall(plugin Plugin, in *interpreter, mem *memory, params int32, name string) *call {
+	return &call{plugin: plugin, in: in, mem: mem, params: params, name: name}
 }
 
 // call is one native invocation.
 type call struct {
 	plugin Plugin
+	in     *interpreter
 	mem    *memory
 	params int32 // address of params[0], the argument count
 	name   string
@@ -75,6 +76,8 @@ func (c *call) SetArray(i int, values []int32) {
 		c.mem.store(address+int32(j)*cellBytes, value)
 	}
 }
+
+func (c *call) Stack() []StackFrame { return c.in.runtimeError("").Stack }
 
 func (c *call) Throw(format string, args ...any) {
 	panic(newScriptPanic(c.name + ": " + fmt.Sprintf(format, args...)))

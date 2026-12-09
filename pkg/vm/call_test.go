@@ -98,3 +98,30 @@ public void F() { Caller(7, 9); }`, map[string]NativeFunc{
 		t.Errorf("LocalCount() = %d, LocalArg(1) = %d, *LocalArg(2) = %d, want 2, 7, 9", count, first, second)
 	}
 }
+
+func TestCall_StackListsTheFunctionsThatCalledTheNative(t *testing.T) {
+	var stack []StackFrame
+	p := loadPlugin(t, `
+native void Where();
+void Inner()
+{
+	Where();
+}
+public void F()
+{
+	Inner();
+}`, map[string]NativeFunc{
+		"Where": func(c Call) int32 {
+			stack = c.Stack()
+			return 0
+		},
+	})
+
+	if _, err := p.InvokeName("F"); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(stack) != 2 || stack[0].Function != "Inner" || stack[0].Line != 5 || stack[1].Function != "F" || stack[1].Line != 9 {
+		t.Errorf("Stack() = %+v, want Inner at line 5 then F at line 9", stack)
+	}
+}

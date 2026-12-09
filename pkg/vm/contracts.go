@@ -120,6 +120,9 @@ type Call interface {
 	// called the native, for natives such as VFormat that format its
 	// variadic arguments.
 	LocalArg(i int) int32
+	// Stack returns the SourcePawn call stack that called the native,
+	// innermost function first, as a RuntimeError would report it.
+	Stack() []StackFrame
 	// Throw aborts the native with a script error, like ThrowNativeError.
 	Throw(format string, args ...any)
 }

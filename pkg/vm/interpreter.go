@@ -469,7 +469,7 @@ func (in *interpreter) callNative(index, params int32) int32 {
 		in.fail("native %q is not implemented (bind a fake for it)", in.names[index])
 	}
 	savedSp, savedHp := in.mem.sp, in.mem.hp
-	result := fn(newCall(in.plugin, in.mem, params, in.names[index]))
+	result := fn(newCall(in.plugin, in, in.mem, params, in.names[index]))
 	in.mem.sp, in.mem.hp = savedSp, savedHp
 	return result
 }

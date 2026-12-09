@@ -35,6 +35,8 @@ type interpreter struct {
 	maxJumps int // backward jumps allowed per top-level call, 0 for no limit
 	jumps    int
 	stack    []frame
+
+	coverage *coverage // nil unless coverage is being recorded
 }
 
 func (in *interpreter) fail(format string, args ...any) {
@@ -96,12 +98,19 @@ func (in *interpreter) run(function int32) int32 {
 		cip = target / cellBytes
 	}
 	local := func(offset int32) int32 { return mem.frm + offset }
+	var counts []uint64
+	if in.coverage != nil {
+		counts = in.coverage.counts
+	}
 
 	for int(cip) < len(code) {
 		in.stack[frameIndex].instruction = cip * cellBytes
 		op := code[cip]
 		if op == opPROC || op == opENDPROC {
 			break
+		}
+		if counts != nil {
+			counts[cip]++
 		}
 		cip++
 

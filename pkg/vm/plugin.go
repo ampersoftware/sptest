@@ -36,6 +36,8 @@ type plugin struct {
 	nullVector int32
 }
 
+func (p *plugin) Image() smx.Image { return p.image }
+
 func (p *plugin) Public(name string) (FuncID, bool) {
 	index, ok := p.publics[name]
 	if !ok {
@@ -182,6 +184,28 @@ func (p *plugin) UnboundNatives() []string {
 func (p *plugin) SetMaxLoopIterations(n int) { p.in.maxJumps = n }
 
 func (p *plugin) MaxLoopIterations() int { return p.in.maxJumps }
+
+func (p *plugin) SetCoverage(c Coverage) {
+	if c == nil {
+		p.in.coverage = nil
+		return
+	}
+	cov, ok := c.(*coverage)
+	if !ok {
+		panic(fmt.Sprintf("vm: SetCoverage with a %T; use NewCoverage", c))
+	}
+	if cov.image != p.image {
+		panic("vm: SetCoverage with a coverage of another image")
+	}
+	p.in.coverage = cov
+}
+
+func (p *plugin) Coverage() Coverage {
+	if p.in.coverage == nil {
+		return nil
+	}
+	return p.in.coverage
+}
 
 func (p *plugin) ReadCell(address int32) int32 {
 	return p.guard(func() int32 { return p.mem.load(address) })

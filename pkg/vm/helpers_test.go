@@ -15,6 +15,21 @@ func TestFloat_RoundTripsThroughCellFloat(t *testing.T) {
 	}
 }
 
+func TestNewCoverage_StartsWithNothingRun(t *testing.T) {
+	p := loadPlugin(t, `public void F() { int x = 1; x++; }`, nil)
+
+	lines := NewCoverage(p.Image()).Lines()
+
+	if len(lines) == 0 {
+		t.Fatalf("Lines() is empty, want the lines of F")
+	}
+	for _, line := range lines {
+		if line.Covered() {
+			t.Errorf("line %d is covered before anything ran", line.Line)
+		}
+	}
+}
+
 func TestBool_ConvertsToOneAndZero(t *testing.T) {
 	if Bool(true) != 1 || Bool(false) != 0 {
 		t.Errorf("Bool(true), Bool(false) = %d, %d", Bool(true), Bool(false))

@@ -39,6 +39,11 @@ func LoadFile(path string, natives map[string]NativeFunc) (Plugin, error) {
 	return Load(image, natives)
 }
 
+// NewCoverage returns an empty coverage of image's code, for Plugin.SetCoverage.
+func NewCoverage(image smx.Image) Coverage {
+	return newCoverage(image)
+}
+
 // Float returns the cell holding f, for passing or returning floats.
 func Float(f float32) int32 { return int32(math.Float32bits(f)) }
 

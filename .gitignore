@@ -16,6 +16,8 @@
 # Code coverage profiles and other test artifacts
 *.out
 coverage.*
+!coverage.go
+!coverage_test.go
 *.coverprofile
 profile.cov
 

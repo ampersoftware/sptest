@@ -232,3 +232,32 @@ func TestPlugin_PubvarFindsPublicVariables(t *testing.T) {
 		t.Error("Pubvar(g_Missing) found a variable that does not exist")
 	}
 }
+
+func TestPlugin_CoverageReadsBackWhatSetCoverageSet(t *testing.T) {
+	p := loadPlugin(t, `public void F() {}`, nil)
+	c := NewCoverage(p.Image())
+
+	if p.Coverage() != nil {
+		t.Errorf("Coverage() before SetCoverage = %v, want nil", p.Coverage())
+	}
+	p.SetCoverage(c)
+	if p.Coverage() != c {
+		t.Errorf("Coverage() = %v, want the coverage set", p.Coverage())
+	}
+	p.SetCoverage(nil)
+	if p.Coverage() != nil {
+		t.Errorf("Coverage() after SetCoverage(nil) = %v, want nil", p.Coverage())
+	}
+}
+
+func TestPlugin_SetCoveragePanicsForACoverageOfAnotherImage(t *testing.T) {
+	p := loadPlugin(t, `public void F() {}`, nil)
+	other := loadPlugin(t, `public void G() {}`, nil)
+
+	defer func() {
+		if recover() == nil {
+			t.Errorf("SetCoverage with another image's coverage did not panic")
+		}
+	}()
+	p.SetCoverage(NewCoverage(other.Image()))
+}

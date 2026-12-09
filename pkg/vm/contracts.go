@@ -6,6 +6,8 @@
 // runtime error naming it.
 package vm
 
+import "github.com/ampersoftware/sptest/pkg/smx"
+
 // FuncID identifies a plugin function the way SourcePawn passes function
 // references: (public index << 1) | 1.
 type FuncID int32
@@ -15,6 +17,8 @@ type NativeFunc func(c Call) int32
 
 // Plugin is a loaded plugin with its own memory.
 type Plugin interface {
+	// Image returns the parsed plugin the instance was loaded from.
+	Image() smx.Image
 	// Public returns the function exported under name.
 	Public(name string) (FuncID, bool)
 	// FuncName returns the declared name of the function fn refers to.
@@ -51,6 +55,13 @@ type Plugin interface {
 	SetMaxLoopIterations(n int)
 	// MaxLoopIterations returns the bound SetMaxLoopIterations set.
 	MaxLoopIterations() int
+
+	// SetCoverage makes every instruction the plugin runs count up in c,
+	// which must come from NewCoverage for this plugin's image. nil stops
+	// recording.
+	SetCoverage(c Coverage)
+	// Coverage returns the coverage SetCoverage set, or nil.
+	Coverage() Coverage
 
 	// ReadCell reads a cell of plugin memory.
 	ReadCell(address int32) int32
@@ -111,4 +122,18 @@ type Call interface {
 	LocalArg(i int) int32
 	// Throw aborts the native with a script error, like ThrowNativeError.
 	Throw(format string, args ...any)
+}
+
+// Coverage counts how often each instruction of a plugin image ran. Attaching
+// one Coverage to several plugins loaded from the same image (with
+// Plugin.SetCoverage) adds up their runs, such as one fresh plugin per test.
+// It is not safe for plugins running concurrently.
+type Coverage interface {
+	// Image returns the image the coverage counts instructions of.
+	Image() smx.Image
+	// Count returns how many times the instruction at byte address ran.
+	Count(address uint32) uint64
+	// Lines returns every source line the image's debug info maps code to,
+	// with how often it ran, ordered by file and then line.
+	Lines() []LineCoverage
 }

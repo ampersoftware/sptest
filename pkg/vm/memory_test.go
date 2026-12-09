@@ -85,7 +85,7 @@ func TestMemory_GenArrayBuildsRelativeVectorsForLegacyPlugins(t *testing.T) {
 	m.genArray(2, true)
 	base := m.pop()
 
-	for row := int32(0); row < 3; row++ {
+	for row := range int32(3) {
 		slot := base + row*cellBytes
 		rowAddress := slot + int32(binary.LittleEndian.Uint32(m.bytes[slot:]))
 		if want := base + 3*cellBytes + row*2*cellBytes; rowAddress != want {

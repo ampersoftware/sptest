@@ -339,7 +339,7 @@ func (m *memory) initArray(array, template, vectorCells, copyCells, fillCells, v
 		if template < 0 || template+(vectorCells+copyCells)*cellBytes > m.dataSize {
 			m.fail("invalid array template address %#x", template)
 		}
-		for i := int32(0); i < vectorCells; i++ {
+		for i := range vectorCells {
 			offset := int32(binary.LittleEndian.Uint32(m.bytes[template+i*cellBytes:]))
 			binary.LittleEndian.PutUint32(m.bytes[array+i*cellBytes:], uint32(offset+array))
 		}
@@ -347,7 +347,7 @@ func (m *memory) initArray(array, template, vectorCells, copyCells, fillCells, v
 		copy(m.bytes[data:data+copyCells*cellBytes], m.bytes[templateData:templateData+copyCells*cellBytes])
 	}
 	start := data + copyCells*cellBytes
-	for i := int32(0); i < fillCells; i++ {
+	for i := range fillCells {
 		binary.LittleEndian.PutUint32(m.bytes[start+i*cellBytes:], uint32(value))
 	}
 }

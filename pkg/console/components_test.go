@@ -32,7 +32,7 @@ func TestComponents_WriteBadgesAndDetails(t *testing.T) {
 			t.Errorf("output = %q, want %q", text, want)
 		}
 	}
-	if line := strings.Split(strings.TrimSpace(text[strings.Index(text, "Compiler"):]), "\n")[0]; len(line) != maxWidth-2 {
+	if line, _, _ := strings.Cut(strings.TrimSpace(text[strings.Index(text, "Compiler"):]), "\n"); len(line) != maxWidth-2 {
 		t.Errorf("detail line is %d wide, want %d", len(line), maxWidth-2)
 	}
 }

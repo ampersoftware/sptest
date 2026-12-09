@@ -494,7 +494,7 @@ func (s *server) executeQueued() {
 	queued := s.queued
 	s.queued = nil
 	for _, line := range queued {
-		for _, statement := range strings.Split(line, ";") {
+		for statement := range strings.SplitSeq(line, ";") {
 			s.runCommand(0, statement)
 		}
 	}

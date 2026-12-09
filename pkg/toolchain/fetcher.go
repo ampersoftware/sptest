@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -119,8 +120,8 @@ func (f *fetcher) newestCached(version string) Toolchain {
 		}
 	}
 	sort.Strings(builds)
-	for i := len(builds) - 1; i >= 0; i-- {
-		if tc := f.load(filepath.Join(f.cacheDir, "sourcemod", builds[i]), builds[i]); tc != nil {
+	for _, build := range slices.Backward(builds) {
+		if tc := f.load(filepath.Join(f.cacheDir, "sourcemod", build), build); tc != nil {
 			return tc
 		}
 	}
@@ -138,10 +139,8 @@ func (f *fetcher) wanted(name string) string {
 	if strings.HasPrefix(rel, "include/") {
 		return rel
 	}
-	for _, compilerName := range f.compilerNames {
-		if rel == compilerName {
-			return rel
-		}
+	if slices.Contains(f.compilerNames, rel) {
+		return rel
 	}
 	return ""
 }

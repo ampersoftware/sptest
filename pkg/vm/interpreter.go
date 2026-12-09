@@ -3,6 +3,7 @@ package vm
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/ampersoftware/sptest/pkg/smx"
 )
@@ -329,7 +330,7 @@ func (in *interpreter) run(function int32) int32 {
 				in.fail("switch without a case table")
 			}
 			caseCount, target := code[table+1], code[table+2]
-			for i := int32(0); i < caseCount; i++ {
+			for i := range caseCount {
 				if code[table+3+i*2] == pri {
 					target = code[table+4+i*2]
 					break
@@ -486,8 +487,8 @@ func (in *interpreter) functionName(address int32) string {
 // runtimeError builds a RuntimeError from the current call stack.
 func (in *interpreter) runtimeError(message string) *RuntimeError {
 	stack := make([]StackFrame, 0, len(in.stack))
-	for i := len(in.stack) - 1; i >= 0; i-- {
-		f := in.stack[i]
+	for _, f := range slices.Backward(in.stack) {
+
 		file, line, _ := in.image.LookupLine(uint32(f.instruction))
 		stack = append(stack, newStackFrame(in.functionName(f.function), file, line))
 	}

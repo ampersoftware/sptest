@@ -49,7 +49,7 @@ func (k *keyValues) goBack() bool {
 func (k *keyValues) jumpToKey(key string, create bool) bool {
 	node := k.current()
 	var walked []*keyvalues.Node
-	for _, part := range strings.Split(key, "/") {
+	for part := range strings.SplitSeq(key, "/") {
 		child := node.Child(part)
 		if child == nil {
 			if !create {

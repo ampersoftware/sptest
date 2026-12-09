@@ -1,10 +1,10 @@
 package sourcemod
 
+import "maps"
+
 func newEvent(name string, fields map[string]any) *event {
 	copied := make(map[string]any, len(fields))
-	for key, value := range fields {
-		copied[key] = value
-	}
+	maps.Copy(copied, fields)
 	return &event{name: name, fields: copied}
 }
 

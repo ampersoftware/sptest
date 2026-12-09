@@ -36,4 +36,7 @@ type Image interface {
 	// LookupLine returns the source file and 1-based line of a code address,
 	// or false when the plugin carries no debug info for it.
 	LookupLine(address uint32) (file string, line int, ok bool)
+	// Lines returns the debug line table as address ranges, in address order,
+	// or nothing when the plugin carries no debug info.
+	Lines() []LineRange
 }

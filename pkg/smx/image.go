@@ -5,6 +5,9 @@ import (
 	"sort"
 )
 
+// cellBytes is the size of a code cell.
+const cellBytes = 4
+
 func newImage() *image {
 	return &image{}
 }
@@ -46,10 +49,31 @@ func (im *image) LookupLine(address uint32) (string, int, bool) {
 	if lineIndex < 0 {
 		return "", 0, false
 	}
-	file := ""
-	fileIndex := sort.Search(len(im.files), func(i int) bool { return im.files[i].address > address }) - 1
-	if fileIndex >= 0 {
-		file = im.files[fileIndex].name
+	return im.fileAt(address), int(im.lines[lineIndex].line) + 1, true
+}
+
+func (im *image) Lines() []LineRange {
+	codeEnd := uint32(len(im.code)) * cellBytes
+	ranges := make([]LineRange, 0, len(im.lines))
+	for i, info := range im.lines {
+		end := codeEnd
+		for _, next := range im.lines[i+1:] {
+			if next.address > info.address {
+				end = next.address
+				break
+			}
+		}
+		ranges = append(ranges, newLineRange(im.fileAt(info.address), int(info.line)+1, info.address, end))
 	}
-	return file, int(im.lines[lineIndex].line) + 1, true
+	return ranges
+}
+
+// fileAt returns the source file whose code starts at or before address, or
+// "" when the file table has none.
+func (im *image) fileAt(address uint32) string {
+	fileIndex := sort.Search(len(im.files), func(i int) bool { return im.files[i].address > address }) - 1
+	if fileIndex < 0 {
+		return ""
+	}
+	return im.files[fileIndex].name
 }

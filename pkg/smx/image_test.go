@@ -1,6 +1,9 @@
 package smx
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestImage_LookupLineFindsTheLineAndFileStartingAtOrBeforeAnAddress(t *testing.T) {
 	im := newImage()
@@ -23,6 +26,25 @@ func TestImage_LookupLineFindsTheLineAndFileStartingAtOrBeforeAnAddress(t *testi
 		if file != c.file || line != c.line || ok != c.ok {
 			t.Errorf("LookupLine(%d) = %q, %d, %t; want %q, %d, %t", c.address, file, line, ok, c.file, c.line, c.ok)
 		}
+	}
+}
+
+func TestImage_LinesEndEachRangeWhereTheNextAddressStarts(t *testing.T) {
+	im := newImage()
+	im.code = make([]int32, 50)
+	im.files = []fileInfo{newFileInfo(0, "a.sp"), newFileInfo(100, "b.inc")}
+	im.lines = []lineInfo{newLineInfo(8, 0), newLineInfo(40, 9), newLineInfo(40, 10), newLineInfo(120, 2)}
+
+	got := im.Lines()
+
+	want := []LineRange{
+		newLineRange("a.sp", 1, 8, 40),
+		newLineRange("a.sp", 10, 40, 120),
+		newLineRange("a.sp", 11, 40, 120),
+		newLineRange("b.inc", 3, 120, 200),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Lines() = %+v, want %+v", got, want)
 	}
 }
 

@@ -20,12 +20,13 @@ func TestComponents_WriteBadgesAndDetails(t *testing.T) {
 	c.Detail("Compiler", "spcomp")
 	c.Pass("Test_A", "1ms")
 	c.Fail("Test_B", "2ms")
+	c.Caution("Test_C", "3ms")
 	c.Line("first\nsecond\n")
 
 	text := output.String()
 	for _, want := range []string{
 		"INFO  info message", "PASS  success message", "WARN  warn message", "FAIL  error message",
-		"Compiler ...", "spcomp", "Test_A ...", "Test_B ...", "  first\n  second\n",
+		"Compiler ...", "spcomp", "Test_A ...", "Test_B ...", "Test_C ...", "  first\n  second\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output = %q, want %q", text, want)

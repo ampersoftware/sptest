@@ -37,6 +37,7 @@ var (
 	detailValueStyle  = lipgloss.NewStyle().Bold(true)
 	passStyle         = detailValueStyle.Foreground(successColor)
 	failStyle         = detailValueStyle.Foreground(errorColor)
+	cautionStyle      = detailValueStyle.Foreground(warnColor)
 	spinnerStyle      = lipgloss.NewStyle().Foreground(infoColor)
 	spinnerFrames     = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 )
@@ -65,6 +66,8 @@ func (c *components) Detail(label, value string) { c.detail(label, value, detail
 func (c *components) Pass(label, value string) { c.detail(label, value, passStyle) }
 
 func (c *components) Fail(label, value string) { c.detail(label, value, failStyle) }
+
+func (c *components) Caution(label, value string) { c.detail(label, value, cautionStyle) }
 
 func (c *components) Line(text string) {
 	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {

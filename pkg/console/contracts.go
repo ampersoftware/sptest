@@ -73,6 +73,8 @@ type Components interface {
 	Pass(label, value string)
 	// Fail writes label and value like Detail, with value marked as a failure.
 	Fail(label, value string)
+	// Caution writes label and value like Detail, with value marked as a warning.
+	Caution(label, value string)
 	// Line writes text as it is, indented to line up with the other components.
 	Line(text string)
 	// Task runs callback while showing it is busy, then writes title with whether it succeeded.

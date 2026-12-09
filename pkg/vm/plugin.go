@@ -233,6 +233,17 @@ func (p *plugin) IsNullVector(address int32) bool {
 	return p.nullVector != 0 && address == p.nullVector
 }
 
+func (p *plugin) SubArray(address int32, index int) int32 {
+	return p.guard(func() int32 {
+		slot := address + int32(index)*cellBytes
+		target := p.mem.load(slot)
+		if p.mem.directArrays {
+			return target
+		}
+		return slot + target
+	})
+}
+
 // guard runs a memory access. Inside a native, a bad access raises a script
 // error as usual; called from host code outside any Invoke, it panics with a
 // readable message instead of the VM's internal panic value.

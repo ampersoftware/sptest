@@ -183,6 +183,37 @@ public char g_Buffer[16] = "hello";`, nil)
 	}
 }
 
+func TestPlugin_SubArrayFollowsTheIndirectionVectorOfLocalAndGlobalArrays(t *testing.T) {
+	var rows []string
+	p := loadPlugin(t, `
+native void Rows(char[][] names, int count);
+public char g_Names[3][8] = {"alpha", "bravo", "charlie"};
+public void F()
+{
+	char names[2][8];
+	names[0] = "delta";
+	names[1] = "echo";
+	Rows(names, 2);
+	Rows(g_Names, 3);
+}`, map[string]NativeFunc{
+		"Rows": func(c Call) int32 {
+			for i := range c.Int(2) {
+				rows = append(rows, c.Plugin().ReadString(c.Plugin().SubArray(c.Arg(1), i)))
+			}
+			return 0
+		},
+	})
+
+	if _, err := p.InvokeName("F"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"delta", "echo", "alpha", "bravo", "charlie"}
+	if !slices.Equal(rows, want) {
+		t.Errorf("rows = %q, want %q", rows, want)
+	}
+}
+
 func TestPlugin_MemoryAccessOutsideInvokePanicsWithAMessage(t *testing.T) {
 	p := loadPlugin(t, `public void F() {}`, nil)
 

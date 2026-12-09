@@ -77,6 +77,10 @@ type Plugin interface {
 	IsNullString(address int32) bool
 	// IsNullVector reports whether address is the plugin's NULL_VECTOR.
 	IsNullVector(address int32) bool
+	// SubArray returns the address of element index of the array of arrays at
+	// address (such as row index of a char[][]), following its indirection
+	// vector the way the plugin's code version lays it out.
+	SubArray(address int32, index int) int32
 }
 
 // Call gives a native its arguments. Argument indexes are 1-based, matching

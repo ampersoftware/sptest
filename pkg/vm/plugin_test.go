@@ -114,6 +114,26 @@ func TestPlugin_BindReplacesANativeAfterLoading(t *testing.T) {
 	}
 }
 
+func TestPlugin_NativeReadsBackWhatBindBound(t *testing.T) {
+	p := loadPlugin(t, `
+native int A();
+native int B();
+public int F() { return A() + B(); }`, nil)
+
+	p.Bind("A", func(c Call) int32 { return 7 })
+
+	fn, ok := p.Native("A")
+	if !ok || fn(nil) != 7 {
+		t.Errorf("Native(A) = %v, %v, want the bound native", fn, ok)
+	}
+	if _, ok = p.Native("B"); ok {
+		t.Errorf("Native(B) reported a binding for an unbound native")
+	}
+	if _, ok = p.Native("Missing"); ok {
+		t.Errorf("Native(Missing) reported a binding for a native the plugin does not import")
+	}
+}
+
 func TestPlugin_UnboundNativesListsNativesWithoutABinding(t *testing.T) {
 	p := loadPlugin(t, `
 native void A();

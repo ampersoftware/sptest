@@ -76,3 +76,25 @@ func TestCall_ArgRejectsAnIndexPastTheArguments(t *testing.T) {
 		t.Errorf("err = %v, want an argument range error", err)
 	}
 }
+
+func TestCall_ReadsTheArgumentsOfTheCallingFunction(t *testing.T) {
+	var count int
+	var first, second int32
+	p := loadPlugin(t, `
+native void Inspect();
+void Caller(int a, any ...) { Inspect(); }
+public void F() { Caller(7, 9); }`, map[string]NativeFunc{
+		"Inspect": func(c Call) int32 {
+			count, first = c.LocalCount(), c.LocalArg(1)
+			second = c.Plugin().ReadCell(c.LocalArg(2))
+			return 0
+		},
+	})
+
+	if _, err := p.InvokeName("F"); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 || first != 7 || second != 9 {
+		t.Errorf("LocalCount() = %d, LocalArg(1) = %d, *LocalArg(2) = %d, want 2, 7, 9", count, first, second)
+	}
+}

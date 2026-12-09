@@ -38,6 +38,9 @@ type Plugin interface {
 
 	// Bind binds fn to the native called name, replacing any earlier binding.
 	Bind(name string, fn NativeFunc)
+	// Native returns the binding of the native called name, and false when the
+	// plugin does not import it or it has no binding.
+	Native(name string) (NativeFunc, bool)
 	// Natives returns the names of every native the plugin imports.
 	Natives() []string
 	// UnboundNatives returns the imported natives that have no binding.
@@ -99,6 +102,13 @@ type Call interface {
 	Array(i int, n int) []int32
 	// SetArray writes cells into the array argument i points to.
 	SetArray(i int, values []int32)
+	// LocalCount returns how many arguments the plugin function that called
+	// the native was passed, as SourceMod's GetLocalParams sees them.
+	LocalCount() int
+	// LocalArg returns raw argument i (1-based) of the plugin function that
+	// called the native, for natives such as VFormat that format its
+	// variadic arguments.
+	LocalArg(i int) int32
 	// Throw aborts the native with a script error, like ThrowNativeError.
 	Throw(format string, args ...any)
 }

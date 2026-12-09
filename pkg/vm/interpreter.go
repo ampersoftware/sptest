@@ -50,6 +50,16 @@ func (in *interpreter) bind(name string, fn NativeFunc) {
 	}
 }
 
+// native returns the binding of the native called name, if it is imported and bound.
+func (in *interpreter) native(name string) (NativeFunc, bool) {
+	for i, native := range in.names {
+		if native == name {
+			return in.natives[i], in.natives[i] != nil
+		}
+	}
+	return nil, false
+}
+
 // run executes the function whose PROC is at byte address function and
 // returns its return value. Its arguments and argument count must already be
 // on the stack.

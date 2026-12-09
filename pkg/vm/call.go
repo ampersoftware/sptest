@@ -41,6 +41,17 @@ func (c *call) SetString(i int, maxBytes int32, s string) int32 {
 	return c.mem.writeString(c.Arg(i), maxBytes, s)
 }
 
+// LocalCount reads the calling function's argument count, which sits two
+// cells above its frame like GetLocalParams in the reference VM.
+func (c *call) LocalCount() int { return int(c.mem.load(c.mem.frm + 2*cellBytes)) }
+
+func (c *call) LocalArg(i int) int32 {
+	if i < 1 || i > c.LocalCount() {
+		c.Throw("local argument %d out of range (%d passed)", i, c.LocalCount())
+	}
+	return c.mem.load(c.mem.frm + int32(2+i)*cellBytes)
+}
+
 func (c *call) Ref(i int) int32 { return c.mem.load(c.Arg(i)) }
 
 func (c *call) SetRef(i int, value int32) { c.mem.store(c.Arg(i), value) }

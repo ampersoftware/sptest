@@ -165,6 +165,8 @@ func (p *plugin) InvokeName(name string, args ...any) (int32, error) {
 
 func (p *plugin) Bind(name string, fn NativeFunc) { p.in.bind(name, fn) }
 
+func (p *plugin) Native(name string) (NativeFunc, bool) { return p.in.native(name) }
+
 func (p *plugin) Natives() []string { return slices.Clone(p.in.names) }
 
 func (p *plugin) UnboundNatives() []string {

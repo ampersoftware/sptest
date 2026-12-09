@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestServer_StartRunsThePluginStartForwardsInOrder(t *testing.T) {
@@ -479,5 +480,153 @@ func TestServer_LibraryExistsReportsWhatAddLibraryAdded(t *testing.T) {
 	if !s.LibraryExists("tf_econ_data") || s.LibraryExists("tf2attributes") {
 		t.Errorf("LibraryExists() = %v, %v, want true for the added library only",
 			s.LibraryExists("tf_econ_data"), s.LibraryExists("tf2attributes"))
+	}
+}
+
+func TestServer_StartFailsThePluginWhenAskPluginLoad2RefusesToLoad(t *testing.T) {
+	s := loadServer(t, `
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+	strcopy(error, err_max, "needs the TF2 extension");
+	return APLRes_Failure;
+}
+public void OnPluginStart() { PrintToServer("started"); }
+`)
+
+	err := s.Start()
+
+	if !errors.Is(err, ErrPluginFailed) || !strings.Contains(err.Error(), "needs the TF2 extension") {
+		t.Errorf("Start() = %v, want ErrPluginFailed with the plugin's error", err)
+	}
+	if message, failed := s.FailState(); !failed || message != "needs the TF2 extension" {
+		t.Errorf("FailState() = %q, %v; want the plugin's error", message, failed)
+	}
+	if len(s.Output()) != 0 {
+		t.Errorf("Output() = %q, want OnPluginStart not to run", s.Output())
+	}
+}
+
+func TestServer_StartRunsAskPluginLoad2ThenAnnouncesEveryLibrary(t *testing.T) {
+	s := loadServer(t, `
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+	RegPluginLibrary("mine");
+	PrintToServer("ask %d %d", myself == GetMyHandle(), late);
+	return APLRes_Success;
+}
+public void OnPluginStart() { PrintToServer("start"); }
+public void OnLibraryAdded(const char[] name) { PrintToServer("added %s", name); }
+public void OnAllPluginsLoaded() { PrintToServer("all loaded"); }
+`)
+	s.AddLibrary("SteamWorks")
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"ask 1 0", "start", "added SteamWorks", "added __CanTestFeatures__", "added mine", "all loaded"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestServer_AddAndRemoveLibraryRunTheLibraryForwardsOnceStarted(t *testing.T) {
+	s := loadServer(t, `
+public void OnLibraryAdded(const char[] name) { PrintToServer("added %s", name); }
+public void OnLibraryRemoved(const char[] name) { PrintToServer("removed %s %d", name, LibraryExists(name)); }
+`)
+	s.RemoveLibrary(canTestFeatures)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	s.AddLibrary("updater")
+	s.AddLibrary("updater")
+	s.RemoveLibrary("updater")
+	s.RemoveLibrary("updater")
+
+	if got, want := s.Output(), []string{"added updater", "removed updater 1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if s.LibraryExists("updater") {
+		t.Error("LibraryExists(updater) = true after RemoveLibrary")
+	}
+}
+
+func TestServer_StartMapEndsTheRunningMapFirst(t *testing.T) {
+	s := loadServer(t, `
+public void OnMapInit(const char[] mapName) { PrintToServer("init %s", mapName); }
+public void OnMapStart() { PrintToServer("start"); }
+public void OnMapEnd() { char map[64]; GetCurrentMap(map, sizeof(map)); PrintToServer("end %s", map); }
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.StartMap("cp_dustbowl"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartMap("cp_gravelpit"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"init cp_dustbowl", "start", "end cp_dustbowl", "init cp_gravelpit", "start"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestServer_TimeMovesWithGameTimeFromTheTimeSet(t *testing.T) {
+	s := loadServer(t, ``)
+	if !s.Time().Equal(defaultClock) {
+		t.Errorf("Time() = %v at start, want %v", s.Time(), defaultClock)
+	}
+	if err := s.Advance(10); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2031, time.March, 4, 5, 6, 7, 0, time.UTC)
+
+	s.SetTime(at)
+	if err := s.Advance(60); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := at.Add(time.Minute); !s.Time().Equal(want) {
+		t.Errorf("Time() = %v, want %v", s.Time(), want)
+	}
+}
+
+func TestServer_SetCommandLineIsWhatCommandLineReturns(t *testing.T) {
+	s := loadServer(t, ``)
+	if s.CommandLine() != defaultCommandLine {
+		t.Errorf("CommandLine() = %q, want the default", s.CommandLine())
+	}
+
+	s.SetCommandLine("srcds -insecure")
+
+	if s.CommandLine() != "srcds -insecure" {
+		t.Errorf("CommandLine() = %q, want srcds -insecure", s.CommandLine())
+	}
+}
+
+func TestServer_SetMapCycleIsWhatMapCycleReturns(t *testing.T) {
+	s := loadServer(t, ``)
+	maps := []string{"koth_harvest_final"}
+
+	s.SetMapCycle(maps)
+	maps[0] = "changed"
+
+	if got := s.MapCycle(); !slices.Equal(got, []string{"koth_harvest_final"}) {
+		t.Errorf("MapCycle() = %q, want a copy of the maps set", got)
+	}
+}
+
+func TestServer_GameDataAddressesAreDistinctPerEntryKind(t *testing.T) {
+	s := loadServer(t, ``)
+
+	address, signature := s.GameDataAddress("Rules"), s.GameDataSignature("Rules")
+
+	if address == signature || address != s.GameDataAddress("Rules") || signature != s.GameDataSignature("Rules") {
+		t.Errorf("GameDataAddress() = %#x and GameDataSignature() = %#x, want two stable, distinct addresses", address, signature)
 	}
 }

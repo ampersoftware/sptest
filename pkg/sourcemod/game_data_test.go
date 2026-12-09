@@ -55,3 +55,43 @@ func TestGameData_MergesGameBlocksAndResolvesFunctions(t *testing.T) {
 		}
 	}
 }
+
+func TestGameData_ReadsKeysAndResolvesAddresses(t *testing.T) {
+	loadServer(t, ``)
+	root, err := keyvalues.Parse(`
+"Games"
+{
+	"tf"
+	{
+		"Keys"
+		{
+			"Plain" "value"
+			"PerPlatform" { "windows" "win" "linux" "lin" }
+		}
+		"Signatures" { "Sig" { "linux" "@sym" } }
+		"Addresses"
+		{
+			"FromSig" { "signature" "Sig" }
+			"Broken" { "signature" "Missing" }
+		}
+	}
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	g := newGameData("test", root)
+
+	if value, ok := g.keyValue("Plain"); !ok || value != "value" {
+		t.Errorf("keyValue(Plain) = %q, %v; want value", value, ok)
+	}
+	if value, ok := g.keyValue("PerPlatform"); !ok || value != "lin" {
+		t.Errorf("keyValue(PerPlatform) = %q, %v; want the linux value", value, ok)
+	}
+	if _, ok := g.keyValue("Missing"); ok {
+		t.Error("keyValue(Missing) is ok, want false")
+	}
+	if !g.resolvesAddress("FromSig") || g.resolvesAddress("Broken") || g.resolvesAddress("Missing") {
+		t.Error("resolvesAddress() is wrong: want only FromSig to resolve")
+	}
+}

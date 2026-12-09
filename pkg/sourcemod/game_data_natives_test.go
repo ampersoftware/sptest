@@ -1,6 +1,7 @@
 package sourcemod
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,5 +110,49 @@ public void OnPluginStart()
 	}
 	if got, want := s.Calls(), []string{`SDKCall("CTFBot::BecomeEngiBot", 4, "engineer", 0.5, {1, 2, 3})`}; !slices.Equal(got, want) {
 		t.Errorf("Calls() = %q, want %q", got, want)
+	}
+}
+
+func TestGameDataNatives_ReadKeysAddressesAndSignatures(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "gamedata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gamedata := `
+"Games"
+{
+	"tf"
+	{
+		"Keys" { "Mode" "mvm" }
+		"Signatures" { "Sig" { "linux" "@sym" } }
+		"Addresses" { "Rules" { "signature" "Sig" "read" "4" } }
+	}
+}`
+	if err := os.WriteFile(filepath.Join(root, "gamedata", "test.txt"), []byte(gamedata), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	GameData conf = new GameData("test");
+	char mode[8], missing[8] = "kept";
+	bool found = conf.GetKeyValue("Mode", mode, sizeof(mode));
+	bool notFound = GameConfGetKeyValue(conf, "Missing", missing, sizeof(missing));
+	Address rules = conf.GetAddress("Rules");
+	PrintToServer("%d %s %d %s", found, mode, notFound, missing);
+	PrintToServer("%d %d %d", LoadFromAddress(rules + view_as<Address>(8), NumberType_Int32),
+		GameConfGetAddress(conf, "Missing") == Address_Null, conf.GetMemSig("Missing") == Address_Null);
+	PrintToServer("%x %x", rules, conf.GetMemSig("Sig"));
+}
+`, WithGameRoot(root))
+	s.StoreMemory(s.GameDataAddress("Rules")+8, 77, 4)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"1 mvm 0 kept", "77 1 1", fmt.Sprintf("%x %x", s.GameDataAddress("Rules"), s.GameDataSignature("Sig"))}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }

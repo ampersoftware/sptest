@@ -1,6 +1,7 @@
 package sourcemod
 
 import (
+	"math/rand/v2"
 	"path/filepath"
 	"strings"
 
@@ -51,6 +52,14 @@ func (n *coreNatives) bindings() map[string]vm.NativeFunc {
 		"PrintToServer":        n.printToServer,
 		"LogMessage":           n.logMessage,
 		"LogError":             n.logError,
+		"IsNullString":         n.isNullString,
+		"IsNullVector":         n.isNullVector,
+		"GetURandomInt":        n.getURandomInt,
+		"GetURandomFloat":      n.getURandomFloat,
+		"SetURandomSeed":       n.setURandomSeed,
+		"CloneHandle":          n.cloneHandle,
+		"Handle.Clone":         n.cloneHandle,
+		"IsValidHandle":        n.isValidHandle,
 	}
 }
 
@@ -101,7 +110,12 @@ func (n *coreNatives) strContains(c vm.Call) int32 {
 
 // StringToInt(const char[] str, int nBase=10)
 func (n *coreNatives) stringToInt(c vm.Call) int32 {
-	return n.s.formatter.atoi(c.String(1))
+	base := 10
+	if c.Count() >= 2 {
+		base = c.Int(2)
+	}
+	value, _ := n.s.formatter.strtol(c.String(1), base)
+	return int32(value)
 }
 
 // StringToFloat(const char[] str)
@@ -235,4 +249,47 @@ func (n *coreNatives) logMessage(c vm.Call) int32 {
 func (n *coreNatives) logError(c vm.Call) int32 {
 	n.s.print("L [ERROR] " + n.s.formatter.format(c, 1))
 	return 0
+}
+
+// IsNullString(const char[] str)
+func (n *coreNatives) isNullString(c vm.Call) int32 {
+	return vm.Bool(c.Plugin().IsNullString(c.Arg(1)))
+}
+
+// IsNullVector(const float vec[3])
+func (n *coreNatives) isNullVector(c vm.Call) int32 {
+	return vm.Bool(c.Plugin().IsNullVector(c.Arg(1)))
+}
+
+// GetURandomInt() returns a random non-negative integer.
+func (n *coreNatives) getURandomInt(vm.Call) int32 {
+	return n.s.urandom.Int32()
+}
+
+// GetURandomFloat() returns a random float in [0, 1).
+func (n *coreNatives) getURandomFloat(vm.Call) int32 {
+	return vm.Float(n.s.urandom.Float32())
+}
+
+// SetURandomSeed(const int[] seeds, int numSeeds) reseeds the generator
+// behind GetURandomInt and GetURandomFloat.
+func (n *coreNatives) setURandomSeed(c vm.Call) int32 {
+	var seed uint64
+	for _, cell := range c.Array(1, c.Int(2)) {
+		seed = seed*31 + uint64(uint32(cell))
+	}
+	n.s.urandom = rand.New(rand.NewPCG(seed, seed))
+	return 0
+}
+
+// CloneHandle(Handle hndl, Handle plugin=INVALID_HANDLE) returns a second
+// handle to the same object, which stays open until every handle to it is closed.
+func (n *coreNatives) cloneHandle(c vm.Call) int32 {
+	return n.s.handles.alloc(n.s.handles.get(c, 1))
+}
+
+// IsValidHandle(Handle hndl)
+func (n *coreNatives) isValidHandle(c vm.Call) int32 {
+	_, ok := n.s.handles.lookup(c.Arg(1))
+	return vm.Bool(ok)
 }

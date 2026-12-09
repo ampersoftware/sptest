@@ -1,7 +1,6 @@
 package sourcemod
 
 import (
-	"bytes"
 	"encoding/binary"
 	"slices"
 )
@@ -10,8 +9,9 @@ func newArrayList(blockSize int) *arrayList {
 	return &arrayList{blockSize: max(blockSize, 1)}
 }
 
-// arrayList is an ArrayList: a list of fixed-size blocks of cells. Strings are
-// stored packed, four bytes to a cell, like SourceMod.
+// arrayList is an ArrayList (and the storage of an ArrayStack): a list of
+// fixed-size blocks of cells. Strings are stored packed, four bytes to a
+// cell, like SourceMod.
 type arrayList struct {
 	blockSize int
 	blocks    [][]int32
@@ -35,31 +35,49 @@ func (a *arrayList) block(cells []int32) []int32 {
 	return block
 }
 
-// pack returns s as packed cells, truncated to fit a block with a terminator.
-func (a *arrayList) pack(s string) []int32 {
+// putString writes s and its terminator into the bytes of cells, at most
+// maxBytes bytes in all, leaving the bytes after the terminator as they were.
+// It returns the bytes written, not counting the terminator.
+func (a *arrayList) putString(cells []int32, s string, maxBytes int) int {
+	maxBytes = min(maxBytes, len(cells)*4)
+	if maxBytes <= 0 {
+		return 0
+	}
 	data := []byte(s)
-	if limit := a.blockSize*4 - 1; len(data) > limit {
-		data = data[:limit]
+	if len(data) > maxBytes-1 {
+		data = data[:maxBytes-1]
 	}
-	padded := make([]byte, a.blockSize*4)
-	copy(padded, data)
-	cells := make([]int32, a.blockSize)
-	for i := range cells {
-		cells[i] = int32(binary.LittleEndian.Uint32(padded[i*4:]))
+	for i, b := range append(data, 0) {
+		shift := uint(i%4) * 8
+		cells[i/4] = int32(uint32(cells[i/4])&^(0xff<<shift) | uint32(b)<<shift)
 	}
-	return cells
+	return len(data)
 }
 
-// unpack returns the string packed into block.
-func (a *arrayList) unpack(block []int32) string {
-	data := make([]byte, len(block)*4)
-	for i, cell := range block {
+// getString returns the NUL-terminated string packed into cells.
+func (a *arrayList) getString(cells []int32) string {
+	data := make([]byte, len(cells)*4)
+	for i, cell := range cells {
 		binary.LittleEndian.PutUint32(data[i*4:], uint32(cell))
 	}
-	if end := bytes.IndexByte(data, 0); end >= 0 {
-		data = data[:end]
+	for i, b := range data {
+		if b == 0 {
+			return string(data[:i])
+		}
 	}
 	return string(data)
+}
+
+// getByte returns byte offset of block index.
+func (a *arrayList) getByte(index, offset int) int32 {
+	return (a.blocks[index][offset/4] >> (8 * (offset % 4))) & 0xff
+}
+
+// setByte sets byte offset of block index to value's low byte.
+func (a *arrayList) setByte(index, offset int, value int32) {
+	shift := uint(offset%4) * 8
+	cell := &a.blocks[index][offset/4]
+	*cell = int32(uint32(*cell)&^(0xff<<shift) | uint32(value&0xff)<<shift)
 }
 
 // resize grows (with zeroed blocks) or shrinks the list to length blocks.
@@ -73,6 +91,11 @@ func (a *arrayList) resize(length int) {
 // erase removes the block at index.
 func (a *arrayList) erase(index int) {
 	a.blocks = slices.Delete(a.blocks, index, index+1)
+}
+
+// shiftUp inserts a zeroed block at index, moving the blocks from index on up by one.
+func (a *arrayList) shiftUp(index int) {
+	a.blocks = slices.Insert(a.blocks, index, make([]int32, a.blockSize))
 }
 
 // clone returns a deep copy.

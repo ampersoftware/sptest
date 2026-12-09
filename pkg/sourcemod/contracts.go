@@ -7,7 +7,11 @@
 // made-up answer.
 package sourcemod
 
-import "github.com/ampersoftware/sptest/pkg/vm"
+import (
+	"time"
+
+	"github.com/ampersoftware/sptest/pkg/vm"
+)
 
 const (
 	// TickInterval is the length of one server frame in seconds (TF2's 66.67 tick rate).
@@ -58,20 +62,38 @@ type Server interface {
 	// Plugin returns the loaded plugin.
 	Plugin() vm.Plugin
 
-	// Start runs OnPluginStart and OnAllPluginsLoaded.
+	// Start loads the plugin: AskPluginLoad2 (which can refuse, failing the
+	// plugin with its error), OnPluginStart, OnLibraryAdded for every
+	// library, then OnAllPluginsLoaded.
 	Start() error
-	// StartMap changes to map name and runs OnMapStart and OnConfigsExecuted.
+	// StartMap changes to map name: OnMapEnd for the map running, if any,
+	// then OnMapInit, OnMapStart, OnAutoConfigsBuffered and OnConfigsExecuted.
 	StartMap(name string) error
 	// MapName returns the current map's name.
 	MapName() string
+	// SetMapCycle sets the maps of the server's map cycle, which ReadMapList returns.
+	SetMapCycle(maps []string)
+	// MapCycle returns the maps of the server's map cycle.
+	MapCycle() []string
 
-	// RunFrames advances the server n frames: due timers fire, OnGameFrame runs,
+	// RunFrames advances the server n frames: RequestFrame callbacks run, due
+	// timers fire, OnGameFrame runs,
 	// and entities marked for removal are deleted at the end of each frame.
 	RunFrames(n int) error
 	// Advance runs as many frames as it takes for seconds of game time to pass.
 	Advance(seconds float32) error
 	// GameTime returns the seconds of game time since the server started.
 	GameTime() float32
+	// SetTime sets the time the server's clock shows now, which GetTime and
+	// FormatTime read. The clock moves on with game time and starts at
+	// 2025-01-01 00:00:00 UTC.
+	SetTime(t time.Time)
+	// Time returns the time the server's clock shows, to the second.
+	Time() time.Time
+	// SetCommandLine sets the command line the server was started with.
+	SetCommandLine(line string)
+	// CommandLine returns the command line the server was started with.
+	CommandLine() string
 
 	// CreateEntity creates an entity the way the engine does when a map
 	// spawns one, firing OnEntityCreated, and returns its index.
@@ -86,8 +108,12 @@ type Server interface {
 	// ConVar returns the convar called name.
 	ConVar(name string) (ConVar, bool)
 	// AddLibrary registers a library, as a loaded plugin or extension does,
-	// so LibraryExists finds it. Names are case-sensitive, as in SourceMod.
+	// so LibraryExists finds it, running OnLibraryAdded once the plugin has
+	// started. Names are case-sensitive, as in SourceMod.
 	AddLibrary(name string)
+	// RemoveLibrary unregisters a library, as an unloading plugin or
+	// extension does, running OnLibraryRemoved once the plugin has started.
+	RemoveLibrary(name string)
 	// LibraryExists reports whether a library called name was added.
 	LibraryExists(name string) bool
 	// AddConVar registers a game convar (one the game defines, such as
@@ -147,6 +173,14 @@ type Server interface {
 	// StoreMemory writes value (size 1, 2 or 4 bytes, little-endian) to the
 	// fake address space, which LoadFromAddress reads.
 	StoreMemory(address int32, value int32, size int)
+	// GameDataAddress returns the fake address GameData.GetAddress returns
+	// for the gamedata Addresses entry called name. The block there reads
+	// zero until the test stores to it, so a test can lay out what the
+	// plugin will find.
+	GameDataAddress(name string) int32
+	// GameDataSignature returns the fake address GameData.GetMemSig returns
+	// for the gamedata Signatures entry called name, like GameDataAddress.
+	GameDataSignature(name string) int32
 	// LoadMemory reads size bytes from the fake address space.
 	LoadMemory(address int32, size int) int32
 

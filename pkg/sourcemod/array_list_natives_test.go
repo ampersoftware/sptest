@@ -58,3 +58,99 @@ public void OnPluginStart()
 		t.Errorf("Start() = %v, want an invalid index error", err)
 	}
 }
+
+func TestArrayListNatives_ReadAndWriteAtBlockOffsets(t *testing.T) {
+	s := loadServer(t, `
+enum struct Player
+{
+	int userid;
+	char name[8];
+	int score;
+}
+
+public void OnPluginStart()
+{
+	ArrayList players = new ArrayList(sizeof(Player));
+	Player player;
+	player.userid = 2;
+	player.score = 30;
+	int index = players.PushArray(player);
+	players.SetString(index, "Alice", -1, 1);
+
+	char name[8];
+	int written = players.GetString(index, name, sizeof(name), 1);
+	PrintToServer("%s %d %d %d %d", name, written, players.Get(index, 3), players.Get(index, 0),
+		players.FindString("Alice", 1));
+
+	int tail[2];
+	PrintToServer("%d %d", players.GetArray(index, tail, -1, 2), tail[1]);
+	players.Set(index, 'Z', 4, true);
+	players.GetString(index, name, sizeof(name), 1);
+	PrintToServer("%s %d", name, players.Get(index, 4, true));
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"Alice 5 30 2 0", "2 30", "Zlice 90"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestArrayListNatives_ShiftSwapAndTheDeprecatedFunctions(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	Handle list = CreateArray(ByteCountToCells(8));
+	PushArrayString(list, "a");
+	PushArrayString(list, "c");
+	ShiftArrayUp(list, 1);
+	SetArrayString(list, 1, "b");
+	SwapArrayItems(list, 0, 2);
+	char item[8], all[16];
+	for (int i = 0; i < GetArraySize(list); i++)
+	{
+		GetArrayString(list, i, item, sizeof(item));
+		StrCat(all, sizeof(all), item);
+	}
+	PrintToServer("%s %d %d", all, FindStringInArray(list, "b"), GetArrayBlockSize(list));
+
+	Handle cells = CreateArray();
+	PushArrayCell(cells, 7);
+	SetArrayCell(cells, 0, 8);
+	Handle copy = CloneArray(cells);
+	RemoveFromArray(cells, 0);
+	ResizeArray(copy, 2);
+	PrintToServer("%d %d %d %d", GetArraySize(cells), GetArrayCell(copy, 0), FindValueInArray(copy, 8), GetArraySize(copy));
+	ClearArray(copy);
+	PrintToServer("%d", GetArraySize(copy));
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"cba 1 2", "0 8 0 2", "0"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestArrayListNatives_RejectBlocksOutsideTheBlockSize(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	ArrayList list = new ArrayList(2);
+	list.Push(1);
+	list.Get(0, 2);
+}
+`)
+
+	if err := s.Start(); err == nil || !strings.Contains(err.Error(), "invalid block 2 (blocksize: 2)") {
+		t.Errorf("Start() = %v, want an invalid block error", err)
+	}
+}

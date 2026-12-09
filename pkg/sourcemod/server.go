@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ampersoftware/sptest/pkg/vm"
 )
@@ -21,6 +22,19 @@ const (
 	defaultSeed uint64 = 1
 	// rejectMessageCells is the size of OnClientConnect's rejectmsg buffer (255 bytes).
 	rejectMessageCells = 64
+	// loadErrorCells is the size of AskPluginLoad2's error buffer (256 bytes).
+	loadErrorCells = 64
+	// canTestFeatures is the library SourceMod registers so plugins can tell
+	// GetFeatureStatus works.
+	canTestFeatures = "__CanTestFeatures__"
+
+	// timeLimitConVar is the game convar that ends the map after that many minutes.
+	timeLimitConVar = "mp_timelimit"
+	// defaultCommandLine is the command line a server starts with.
+	defaultCommandLine = "./srcds_linux -game tf -console +maxplayers 24 +map unknown"
+
+	// APLRes values.
+	aplSuccess int32 = 0
 
 	// SDKHookType values.
 	sdkHookOnTakeDamage          int32 = 2
@@ -44,67 +58,90 @@ const (
 	lifeDead  int32 = 2
 )
 
+// defaultClock is the time the server's clock shows when it starts, unless
+// WithTime changes it.
+var defaultClock = time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC)
+
 func newServer() *server {
 	s := &server{
-		handles:    newHandleTable(),
-		entities:   newEntityList(DefaultMaxClients),
-		conVars:    map[string]*conVar{},
-		events:     map[string][]*eventHook{},
-		commands:   map[string]*command{},
-		listeners:  map[string][]vm.FuncID{},
-		clients:    map[int]*client{},
-		nextUserID: firstUserID,
-		items:      map[int32]*itemDefinition{},
-		libraries:  map[string]bool{},
-		memory:     newAddressSpace(),
-		detours:    map[string]*dynamicHook{},
-		maxClients: DefaultMaxClients,
-		mapName:    "unknown",
+		handles:        newHandleTable(),
+		entities:       newEntityList(DefaultMaxClients),
+		conVars:        map[string]*conVar{},
+		events:         map[string][]*eventHook{},
+		commands:       map[string]*command{},
+		listeners:      map[string][]vm.FuncID{},
+		clients:        map[int]*client{},
+		nextUserID:     firstUserID,
+		items:          map[int32]*itemDefinition{},
+		libraries:      map[string]bool{canTestFeatures: true},
+		memory:         newAddressSpace(),
+		detours:        map[string]*dynamicHook{},
+		dynamicNatives: map[string]vm.FuncID{},
+		maxClients:     DefaultMaxClients,
+		mapName:        "unknown",
+		pluginFile:     "plugin.smx",
+		clock:          defaultClock,
+		commandLine:    defaultCommandLine,
 	}
 	s.SetSeed(defaultSeed)
+	s.urandom = rand.New(rand.NewPCG(defaultSeed, defaultSeed))
 	s.formatter = newFormatter(s)
+	s.registerConVar(timeLimitConVar, "0", "game time per map in minutes", 0)
 	return s
 }
 
 // server is the fake SourceMod server.
 type server struct {
-	plugin    vm.Plugin
-	handles   *handleTable
-	entities  *entityList
-	conVars   map[string]*conVar // by lower-cased name
-	events    map[string][]*eventHook
-	timers    []*timer
-	commands  map[string]*command
-	listeners map[string][]vm.FuncID // command listeners by lower-cased command, "" for all
-	sdkCall   *sdkCall               // call being prepared between StartPrepSDKCall and EndPrepSDKCall
-	variant   string                 // value set by SetVariant* for the next AcceptEntityInput
-	formatter *formatter
+	plugin     vm.Plugin
+	pluginFile string // the plugin's file name, relative to the plugins folder
+	self       int32  // the plugin's own Handle
+	handles    *handleTable
+	entities   *entityList
+	conVars    map[string]*conVar // by lower-cased name
+	events     map[string][]*eventHook
+	timers     []*timer
+	commands   map[string]*command
+	listeners  map[string][]vm.FuncID // command listeners by lower-cased command, "" for all
+	sdkCall    *sdkCall               // call being prepared between StartPrepSDKCall and EndPrepSDKCall
+	variant    string                 // value set by SetVariant* for the next AcceptEntityInput
+	formatter  *formatter
 
-	clients     map[int]*client // connected clients by slot
-	nextUserID  int32
-	command     []string // arguments of the command running, [0] being its name
-	replySource int32    // where ReplyToCommand sends replies to a client
-	queued      []string // ServerCommand lines waiting for the next frame
-	items       map[int32]*itemDefinition
-	libraries   map[string]bool // libraries loaded plugins and extensions registered, by name
-	memory      *addressSpace
-	detours     map[string]*dynamicHook // DynamicDetours by gamedata function, the latest created
-	calls       []string
+	clients        map[int]*client // connected clients by slot
+	nextUserID     int32
+	command        []string      // arguments of the command running, [0] being its name
+	replySource    int32         // where ReplyToCommand sends replies to a client
+	queued         []string      // ServerCommand lines waiting for the next frame
+	frameActions   []frameAction // RequestFrame callbacks waiting for the next frame
+	items          map[int32]*itemDefinition
+	libraries      map[string]bool // libraries loaded plugins and extensions registered, by name
+	memory         *addressSpace
+	detours        map[string]*dynamicHook // DynamicDetours by gamedata function, the latest created
+	dynamicNatives map[string]vm.FuncID    // natives the plugin created, by name
+	calls          []string
 
-	gameRoot   string // directory standing in for addons/sourcemod
-	maxClients int
-	mapName    string
-	gameTime   float32
-	random     *rand.Rand
-	seed       uint64
-	forced     []int32   // values the next GetRandomInt calls return
-	forcedF    []float32 // values the next GetRandomFloat calls return
+	gameRoot    string // directory standing in for addons/sourcemod
+	maxClients  int
+	mapName     string
+	mapRunning  bool    // a map has started, so changing map ends it first
+	mapStarted  float32 // game time the current map started at
+	mapCycle    []string
+	cycleSerial int32 // changes whenever the map cycle does, for ReadMapList
+	gameTime    float32
+	frames      int64     // frames run since the server started
+	clock       time.Time // the time when gameTime was 0
+	commandLine string
+	random      *rand.Rand
+	urandom     *rand.Rand // behind GetURandomInt and GetURandomFloat
+	seed        uint64
+	forced      []int32   // values the next GetRandomInt calls return
+	forcedF     []float32 // values the next GetRandomFloat calls return
 
 	output    []string
 	errors    []error
 	pending   []error // errors raised during the current host action
 	failState string
 	failed    bool
+	started   bool // the plugin agreed to load and OnPluginStart ran
 }
 
 // natives returns every native the server implements.
@@ -112,6 +149,8 @@ func (s *server) natives() map[string]vm.NativeFunc {
 	natives := map[string]vm.NativeFunc{}
 	for _, group := range []map[string]vm.NativeFunc{
 		newCoreNatives(s).bindings(),
+		newStringNatives(s).bindings(),
+		newVectorNatives(s).bindings(),
 		newClientNatives(s).bindings(),
 		newEntityNatives(s).bindings(),
 		newConVarNatives(s).bindings(),
@@ -124,10 +163,17 @@ func (s *server) natives() map[string]vm.NativeFunc {
 		newTF2Natives(s).bindings(),
 		newKeyValuesNatives(s).bindings(),
 		newArrayListNatives(s).bindings(),
+		newArrayStackNatives(s).bindings(),
+		newStringMapNatives(s).bindings(),
+		newDataPackNatives(s).bindings(),
+		newSortingNatives(s).bindings(),
+		newFunctionNatives(s).bindings(),
+		newDynamicNatives(s).bindings(),
+		newTimeNatives(s).bindings(),
+		newCommandLineNatives(s).bindings(),
+		newPluginNatives(s).bindings(),
 	} {
-		for name, fn := range group {
-			natives[name] = fn
-		}
+		maps.Copy(natives, group)
 	}
 	return natives
 }
@@ -135,6 +181,7 @@ func (s *server) natives() map[string]vm.NativeFunc {
 // attach loads the plugin's runtime state once the VM has loaded it.
 func (s *server) attach(plugin vm.Plugin) {
 	s.plugin = plugin
+	s.self = s.handles.alloc(newPluginIdentity(s.pluginFile))
 	if address, ok := plugin.Pubvar("MaxClients"); ok {
 		plugin.WriteCell(address, int32(s.maxClients))
 	}
@@ -142,16 +189,58 @@ func (s *server) attach(plugin vm.Plugin) {
 
 func (s *server) Plugin() vm.Plugin { return s.plugin }
 
+// Start loads the plugin the way SourceMod does: AskPluginLoad2 (which can
+// refuse to load), OnPluginStart, OnLibraryAdded for every library, then
+// OnAllPluginsLoaded.
 func (s *server) Start() error {
 	return s.action(func() {
+		if !s.askPluginLoad() {
+			return
+		}
+		s.started = true
 		s.forward("OnPluginStart")
+		for _, name := range slices.Sorted(maps.Keys(s.libraries)) {
+			s.forward("OnLibraryAdded", name)
+		}
 		s.forward("OnAllPluginsLoaded")
 	})
 }
 
+// askPluginLoad runs AskPluginLoad2 (or the older AskPluginLoad) and reports
+// whether the plugin agreed to load; when it refused, the plugin fails with
+// the error it gave.
+func (s *server) askPluginLoad() bool {
+	message := make([]int32, loadErrorCells)
+	loaded := true
+	if fn, ok := s.plugin.Public("AskPluginLoad2"); ok {
+		loaded = s.call(fn, s.self, false, message, int32(loadErrorCells*4)) == aplSuccess
+	} else if fn, ok = s.plugin.Public("AskPluginLoad"); ok {
+		loaded = s.call(fn, s.self, false, message, int32(loadErrorCells*4)) != 0
+	}
+	if !loaded {
+		s.failState, s.failed = s.cellString(message), true
+		s.report(fmt.Errorf("%w: the plugin refused to load: %s", ErrPluginFailed, s.failState))
+	}
+	return loaded
+}
+
+// pluginArg checks Handle argument i names the plugin: INVALID_HANDLE for the
+// calling plugin, or a handle to it, raising an error for anything else.
+func (s *server) pluginArg(c vm.Call, i int) {
+	if handle := c.Arg(i); handle != 0 {
+		if _, ok := s.handles.get(c, i).(*pluginIdentity); !ok {
+			c.Throw("handle %x is not a plugin", handle)
+		}
+	}
+}
+
 func (s *server) StartMap(name string) error {
 	return s.action(func() {
+		if s.mapRunning {
+			s.forward("OnMapEnd")
+		}
 		s.mapName = name
+		s.mapRunning, s.mapStarted = true, s.gameTime
 		s.timers = slices.DeleteFunc(s.timers, func(t *timer) bool {
 			if t.flags&timerFlagNoMapChange == 0 {
 				return false
@@ -159,6 +248,7 @@ func (s *server) StartMap(name string) error {
 			s.handles.free(t.handle)
 			return true
 		})
+		s.forward("OnMapInit", name)
 		s.forward("OnMapStart")
 		s.forward("OnAutoConfigsBuffered")
 		s.forward("OnConfigsExecuted")
@@ -166,6 +256,40 @@ func (s *server) StartMap(name string) error {
 }
 
 func (s *server) MapName() string { return s.mapName }
+
+func (s *server) GameDataAddress(name string) int32 {
+	return int32(s.memory.symbol(gameDataAddressPrefix + name))
+}
+
+func (s *server) GameDataSignature(name string) int32 {
+	return int32(s.memory.symbol(gameDataSignaturePrefix + name))
+}
+
+func (s *server) SetMapCycle(maps []string) {
+	s.mapCycle = slices.Clone(maps)
+	s.cycleSerial++
+}
+
+func (s *server) MapCycle() []string { return slices.Clone(s.mapCycle) }
+
+func (s *server) SetTime(t time.Time) { s.clock = t.Add(-s.elapsed()) }
+
+func (s *server) Time() time.Time { return s.clock.Add(s.elapsed()).UTC().Truncate(time.Second) }
+
+// elapsed returns the time the frames run so far took, counted exactly
+// rather than from the float game time.
+func (s *server) elapsed() time.Duration {
+	return time.Duration(s.frames) * time.Duration(math.Round(float64(TickInterval)*float64(time.Second)))
+}
+
+func (s *server) SetCommandLine(line string) { s.commandLine = line }
+
+func (s *server) CommandLine() string { return s.commandLine }
+
+// timeLimit returns mp_timelimit.
+func (s *server) timeLimit() *conVar {
+	return s.conVars[timeLimitConVar]
+}
 
 func (s *server) RunFrames(n int) error {
 	return s.action(func() {
@@ -181,12 +305,18 @@ func (s *server) Advance(seconds float32) error {
 
 func (s *server) GameTime() float32 { return s.gameTime }
 
-// runFrame advances one frame: queued server commands run, then due timers,
-// then OnGameFrame; kicked clients disconnect and removed entities are
+// runFrame advances one frame: queued server commands run, then RequestFrame
+// callbacks, then due timers, then OnGameFrame; kicked clients disconnect and removed entities are
 // deleted at the end.
 func (s *server) runFrame() {
 	s.gameTime += TickInterval
+	s.frames++
 	s.executeQueued()
+	actions := s.frameActions
+	s.frameActions = nil
+	for _, action := range actions {
+		s.call(action.callback, action.data)
+	}
 	for _, t := range slices.Clone(s.timers) {
 		if !t.killed && t.next <= s.gameTime {
 			s.fireTimer(t)
@@ -257,7 +387,25 @@ func (s *server) ConVar(name string) (ConVar, bool) {
 	return cv, true
 }
 
-func (s *server) AddLibrary(name string) { s.libraries[name] = true }
+func (s *server) AddLibrary(name string) {
+	if s.libraries[name] {
+		return
+	}
+	s.libraries[name] = true
+	if s.started {
+		s.forward("OnLibraryAdded", name)
+	}
+}
+
+func (s *server) RemoveLibrary(name string) {
+	if !s.libraries[name] {
+		return
+	}
+	if s.started {
+		s.forward("OnLibraryRemoved", name)
+	}
+	delete(s.libraries, name)
+}
 
 func (s *server) LibraryExists(name string) bool { return s.libraries[name] }
 
@@ -589,8 +737,8 @@ func (s *server) closeHandle(handle int32) {
 	case *timer:
 		s.killTimer(closing)
 		return
-	case *conVar:
-		return // convars live as long as the server
+	case *conVar, *pluginIdentity:
+		return // convars and plugins live as long as the server
 	}
 	s.handles.free(handle)
 }
@@ -744,6 +892,15 @@ func (s *server) SetGameRoot(dir string) {
 }
 
 func (s *server) GameRoot() string { return s.gameRoot }
+
+// path resolves a path a plugin passed: absolute paths as they are, others
+// against the game root, which stands in for the game folder too.
+func (s *server) path(name string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+	return filepath.Join(s.gameRoot, filepath.FromSlash(name))
+}
 
 func (s *server) SetSeed(seed uint64) {
 	s.seed = seed

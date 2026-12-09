@@ -2,6 +2,7 @@ package sourcemod
 
 import (
 	"path/filepath"
+	"time"
 
 	"github.com/ampersoftware/sptest/pkg/smx"
 	"github.com/ampersoftware/sptest/pkg/vm"
@@ -34,6 +35,14 @@ func WithGameRoot(dir string) Option {
 	}
 }
 
+// WithPluginFile sets the plugin's file name, relative to the plugins folder,
+// which GetPluginFilename returns and AutoExecConfig names its config after.
+func WithPluginFile(name string) Option {
+	return func(s *server) {
+		s.pluginFile = name
+	}
+}
+
 // WithMaxClients sets the server's MaxClients.
 func WithMaxClients(n int) Option {
 	return func(s *server) {
@@ -46,6 +55,29 @@ func WithMaxClients(n int) Option {
 func WithMapName(name string) Option {
 	return func(s *server) {
 		s.mapName = name
+	}
+}
+
+// WithTime sets the time the server's clock shows when it starts; it moves
+// on with game time.
+func WithTime(t time.Time) Option {
+	return func(s *server) {
+		s.SetTime(t)
+	}
+}
+
+// WithCommandLine sets the server's command line, which GetCommandLine and
+// the other commandline.inc natives read.
+func WithCommandLine(line string) Option {
+	return func(s *server) {
+		s.commandLine = line
+	}
+}
+
+// WithMapCycle sets the maps the server's map cycle lists, which ReadMapList returns.
+func WithMapCycle(maps ...string) Option {
+	return func(s *server) {
+		s.SetMapCycle(maps)
 	}
 }
 

@@ -194,3 +194,70 @@ public void OnPluginStart() { ThrowError("bad entity %d", 7); }
 		t.Errorf("Start() = %v, want the error ThrowError raised", err)
 	}
 }
+
+func TestCoreNatives_RecogniseNullStringAndNullVector(t *testing.T) {
+	s := loadServer(t, `
+void Check(const char[] text = NULL_STRING, const float vec[3] = NULL_VECTOR)
+{
+	PrintToServer("%d %d", IsNullString(text), IsNullVector(vec));
+}
+
+public void OnPluginStart()
+{
+	Check();
+	float origin[3];
+	Check("", origin);
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1 1", "0 0"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCoreNatives_URandomNumbersAreInRangeAndRepeatableBySeed(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	int seeds[2] = {7, 9};
+	SetURandomSeed(seeds, 2);
+	int first = GetURandomInt();
+	float f = GetURandomFloat();
+	SetURandomSeed(seeds, 2);
+	PrintToServer("%d %d %d", first >= 0, f >= 0.0 && f < 1.0, first == GetURandomInt());
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1 1 1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCoreNatives_ClonedHandlesOutliveTheOriginal(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	ArrayList list = new ArrayList();
+	list.Push(5);
+	ArrayList copy = view_as<ArrayList>(CloneHandle(list));
+	delete list;
+	PrintToServer("%d %d %d", IsValidHandle(list), IsValidHandle(copy), copy.Get(0));
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"0 1 5"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}

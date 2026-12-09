@@ -47,3 +47,18 @@ func TestAddressSpace_ClearEntityForgetsItsBlock(t *testing.T) {
 		t.Errorf("load() = %d after clearEntity, want 0", got)
 	}
 }
+
+func TestAddressSpace_GivesEachSymbolItsOwnMappedBlock(t *testing.T) {
+	loadServer(t, ``)
+	a := newAddressSpace()
+	never := func(int) bool { return false }
+
+	first, second := a.symbol("a"), a.symbol("b")
+
+	if a.symbol("a") != first || second != first+symbolAddressStride {
+		t.Errorf("symbol() = %#x, %#x; want the same block for a name and the next for a new one", first, second)
+	}
+	if !a.mapped(second+symbolAddressStride-4, 4, never) || a.mapped(second+symbolAddressStride, 1, never) {
+		t.Error("mapped() is wrong at the end of the last symbol block")
+	}
+}

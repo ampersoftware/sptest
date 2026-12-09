@@ -1,6 +1,7 @@
 package sourcemod
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -138,28 +139,127 @@ func (f *formatter) render(c vm.Call, format string, args []int32) string {
 
 // atoi parses leading digits like C's atoi, returning 0 when there are none.
 func (f *formatter) atoi(text string) int32 {
-	text = strings.TrimSpace(text)
-	end := 0
-	for end < len(text) && (text[end] >= '0' && text[end] <= '9' || end == 0 && (text[end] == '-' || text[end] == '+')) {
-		end++
-	}
-	number, err := strconv.ParseInt(text[:end], 10, 64)
-	if err != nil {
-		return 0
-	}
-	return int32(number)
+	value, _ := f.strtol(text, 10)
+	return int32(value)
 }
 
 // atof parses a leading float like C's atof, returning 0 when there is none.
 func (f *formatter) atof(text string) float32 {
-	text = strings.TrimSpace(text)
-	for end := len(text); end > 0; end-- {
-		number, err := strconv.ParseFloat(text[:end], 32)
-		if err == nil {
-			return float32(number)
+	value, _ := f.strtod(text)
+	return value
+}
+
+// strtol parses a leading integer in base like C's strtoll: leading
+// whitespace and a sign are skipped, base 16 accepts a 0x prefix and base 0
+// picks the base from the prefix (0x for 16, 0 for 8, else 10). It returns
+// the value and how many bytes it read, 0 when there is no number.
+func (f *formatter) strtol(text string, base int) (int64, int) {
+	i := 0
+	for i < len(text) && f.isSpace(text[i]) {
+		i++
+	}
+	negative := false
+	if i < len(text) && (text[i] == '-' || text[i] == '+') {
+		negative = text[i] == '-'
+		i++
+	}
+	hasHexPrefix := i+1 < len(text) && text[i] == '0' && (text[i+1] == 'x' || text[i+1] == 'X') &&
+		i+2 < len(text) && f.digit(text[i+2]) < 16
+	switch {
+	case (base == 0 || base == 16) && hasHexPrefix:
+		base = 16
+		i += 2
+	case base == 0 && i < len(text) && text[i] == '0':
+		base = 8
+	case base == 0:
+		base = 10
+	}
+	if base < 2 || base > 36 {
+		return 0, 0
+	}
+	start := i
+	var value uint64
+	for ; i < len(text); i++ {
+		d := f.digit(text[i])
+		if d >= base {
+			break
+		}
+		if value <= (1<<63)/uint64(base) {
+			value = value*uint64(base) + uint64(d)
 		}
 	}
-	return 0
+	if i == start {
+		return 0, 0
+	}
+	if value > 1<<63-1 && !negative {
+		value = 1<<63 - 1
+	}
+	if value > 1<<63 {
+		value = 1 << 63
+	}
+	if negative {
+		return -int64(value), i
+	}
+	return int64(value), i
+}
+
+// digit returns the value of b as a digit in bases up to 36, or 36 when it is none.
+func (f *formatter) digit(b byte) int {
+	switch {
+	case b >= '0' && b <= '9':
+		return int(b - '0')
+	case b >= 'a' && b <= 'z':
+		return int(b-'a') + 10
+	case b >= 'A' && b <= 'Z':
+		return int(b-'A') + 10
+	}
+	return 36
+}
+
+// isSpace reports whether b is whitespace to C's isspace.
+func (f *formatter) isSpace(b byte) bool {
+	return b == 32 || b >= 9 && b <= 13 // space, tab, newline, vertical tab, form feed, carriage return
+}
+
+// strtod parses a leading float like C's strtod and returns it with how many
+// bytes it read, 0 when there is no number.
+func (f *formatter) strtod(text string) (float32, int) {
+	i := 0
+	for i < len(text) && f.isSpace(text[i]) {
+		i++
+	}
+	start := i
+	if i < len(text) && (text[i] == '-' || text[i] == '+') {
+		i++
+	}
+	digits := 0
+	for ; i < len(text) && text[i] >= '0' && text[i] <= '9'; i++ {
+		digits++
+	}
+	if i < len(text) && text[i] == '.' {
+		i++
+		for ; i < len(text) && text[i] >= '0' && text[i] <= '9'; i++ {
+			digits++
+		}
+	}
+	if digits == 0 {
+		return 0, 0
+	}
+	if i < len(text) && (text[i] == 'e' || text[i] == 'E') {
+		exponent := i + 1
+		if exponent < len(text) && (text[exponent] == '-' || text[exponent] == '+') {
+			exponent++
+		}
+		if exponent < len(text) && text[exponent] >= '0' && text[exponent] <= '9' {
+			for i = exponent; i < len(text) && text[i] >= '0' && text[i] <= '9'; i++ {
+			}
+		}
+	}
+	number, err := strconv.ParseFloat(strings.TrimSuffix(text[start:i], "."), 32)
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		return 0, 0
+	}
+	return float32(number), i
 }
 
 // itoa formats number in base 10.

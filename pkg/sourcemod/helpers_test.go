@@ -2,7 +2,9 @@ package sourcemod
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/ampersoftware/sptest/pkg/vm"
 )
@@ -18,6 +20,25 @@ func TestLoad_AppliesTheOptions(t *testing.T) {
 	}
 	if s.MapName() != "pl_upward" {
 		t.Errorf("MapName() = %q, want pl_upward", s.MapName())
+	}
+}
+
+func TestLoad_AppliesThePluginClockCommandLineAndMapCycleOptions(t *testing.T) {
+	at := time.Date(2030, time.June, 1, 12, 0, 0, 0, time.UTC)
+	s := loadServer(t, ``, WithPluginFile("custom/tool.smx"), WithTime(at),
+		WithCommandLine("srcds -game tf"), WithMapCycle("cp_badlands", "pl_upward"))
+
+	if s.pluginFile != "custom/tool.smx" {
+		t.Errorf("pluginFile = %q, want custom/tool.smx", s.pluginFile)
+	}
+	if !s.Time().Equal(at) {
+		t.Errorf("Time() = %v, want %v", s.Time(), at)
+	}
+	if s.CommandLine() != "srcds -game tf" {
+		t.Errorf("CommandLine() = %q, want srcds -game tf", s.CommandLine())
+	}
+	if got := s.MapCycle(); !slices.Equal(got, []string{"cp_badlands", "pl_upward"}) {
+		t.Errorf("MapCycle() = %q, want cp_badlands, pl_upward", got)
 	}
 }
 

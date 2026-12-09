@@ -13,6 +13,11 @@ const (
 	sdkConfSignature int32 = 1
 	sdkConfAddress   int32 = 2
 
+	// gameDataAddressPrefix and gameDataSignaturePrefix tell apart the
+	// symbols of Addresses and Signatures entries with the same name.
+	gameDataAddressPrefix   = "address:"
+	gameDataSignaturePrefix = "signature:"
+
 	// SDKCallType values with a this pointer.
 	sdkCallEntity int32 = 1
 	sdkCallPlayer int32 = 2
@@ -47,6 +52,11 @@ func (n *gameDataNatives) bindings() map[string]vm.NativeFunc {
 		"LoadGameConfigFile":        n.loadGameData,
 		"GameData.GetOffset":        n.getOffset,
 		"GameConfGetOffset":         n.getOffset,
+		"GameData.GetKeyValue":      n.getKeyValue,
+		"GameConfGetKeyValue":       n.getKeyValue,
+		"GameData.GetAddress":       n.getAddress,
+		"GameConfGetAddress":        n.getAddress,
+		"GameData.GetMemSig":        n.getMemSig,
 		"StartPrepSDKCall":          n.startPrepSDKCall,
 		"PrepSDKCall_SetFromConf":   n.prepSDKCallSetFromConf,
 		"PrepSDKCall_AddParameter":  n.prepSDKCallAddParameter,
@@ -251,4 +261,34 @@ func (n *gameDataNatives) sdkCall(c vm.Call) int32 {
 		c.SetString(2, c.Plugin().ReadCell(c.Arg(3)), "")
 	}
 	return 0
+}
+
+// GetKeyValue(const char[] key, char[] buffer, int maxlen)
+func (n *gameDataNatives) getKeyValue(c vm.Call) int32 {
+	value, ok := n.gameData(c, 1).keyValue(c.String(2))
+	if !ok {
+		return 0
+	}
+	c.SetString(3, c.Arg(4), value)
+	return 1
+}
+
+// GetAddress(const char[] name) returns the fake address of an Addresses
+// entry, or null when the entry is missing or its signature is not defined.
+func (n *gameDataNatives) getAddress(c vm.Call) int32 {
+	name := c.String(2)
+	if !n.gameData(c, 1).resolvesAddress(name) {
+		return 0
+	}
+	return int32(n.s.memory.symbol(gameDataAddressPrefix + name))
+}
+
+// GetMemSig(const char[] name) returns the fake address of a Signatures
+// entry, or null when it is missing.
+func (n *gameDataNatives) getMemSig(c vm.Call) int32 {
+	name := c.String(2)
+	if n.gameData(c, 1).entry("Signatures", name) == nil {
+		return 0
+	}
+	return int32(n.s.memory.symbol(gameDataSignaturePrefix + name))
 }

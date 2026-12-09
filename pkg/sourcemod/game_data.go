@@ -64,6 +64,37 @@ func (g *gameData) offset(name string) int32 {
 	return int32(number)
 }
 
+// keyValue returns a Keys entry's value, its Linux value when it has one
+// per platform, and whether it is there.
+func (g *gameData) keyValue(name string) (string, bool) {
+	entry := g.entry("Keys", name)
+	if entry == nil {
+		return "", false
+	}
+	if len(entry.Children) == 0 {
+		return entry.Value, true
+	}
+	for _, platform := range []string{"linux", "windows"} {
+		if value := entry.Child(platform); value != nil {
+			return value.Value, true
+		}
+	}
+	return "", false
+}
+
+// resolvesAddress reports whether an Addresses entry exists and the
+// signature it starts from, if any, is defined.
+func (g *gameData) resolvesAddress(name string) bool {
+	entry := g.entry("Addresses", name)
+	if entry == nil {
+		return false
+	}
+	if signature := entry.Child("signature"); signature != nil {
+		return g.entry("Signatures", signature.Value) != nil
+	}
+	return true
+}
+
 // resolvesFunction reports whether a Functions entry exists and the signature
 // or offset it names is defined, which is what DHooks needs to set it up.
 func (g *gameData) resolvesFunction(name string, needSignature bool) bool {

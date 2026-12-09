@@ -9,4 +9,14 @@ var (
 	ErrNoConVar = errors.New("sourcemod: no such convar")
 	// ErrNoFreeEdict is returned when the entity table is full.
 	ErrNoFreeEdict = errors.New("sourcemod: no free entity slots")
+	// ErrNoFreeSlot is returned when every client slot is taken.
+	ErrNoFreeSlot = errors.New("sourcemod: no free client slots")
+	// ErrClientRejected is returned when the plugin's OnClientConnect refused a client.
+	ErrClientRejected = errors.New("sourcemod: client rejected")
+	// ErrNoClient is returned when no client is connected in a slot.
+	ErrNoClient = errors.New("sourcemod: no client in slot")
+	// ErrNoEntity is returned when an entity index is not a live entity.
+	ErrNoEntity = errors.New("sourcemod: no such entity")
+	// ErrNoDetour is returned when the plugin has not created a detour of a function.
+	ErrNoDetour = errors.New("sourcemod: no detour of function")
 )

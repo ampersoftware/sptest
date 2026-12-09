@@ -123,3 +123,74 @@ public void OnPluginStart()
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }
+
+func TestCoreNatives_VFormatFormatsTheCallersVariadicArguments(t *testing.T) {
+	s := loadServer(t, `
+void Log(const char[] format, any ...)
+{
+	char buffer[64];
+	VFormat(buffer, sizeof(buffer), format, 2);
+	PrintToServer("%s", buffer);
+}
+public void OnPluginStart() { Log("%s=%d", "answer", 42); }
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"answer=42"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCoreNatives_SetRandomSeedReseedsTheGenerator(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	SetRandomSeed(5);
+	int first = GetRandomInt(0, 1000000);
+	SetRandomSeed(5);
+	PrintToServer("%d", first == GetRandomInt(0, 1000000));
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got := s.Seed(); got != 5 {
+		t.Errorf("Seed() = %d, want 5", got)
+	}
+}
+
+func TestCoreNatives_LibraryExistsFindsAddedLibrariesCaseSensitively(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	PrintToServer("%d %d %d", LibraryExists("tf2attributes"), LibraryExists("TF2Attributes"), LibraryExists("steamworks"));
+}
+`)
+	s.AddLibrary("tf2attributes")
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1 0 0"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCoreNatives_ThrowErrorRaisesAFormattedScriptError(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { ThrowError("bad entity %d", 7); }
+`)
+
+	if err := s.Start(); err == nil || !strings.Contains(err.Error(), "bad entity 7") {
+		t.Errorf("Start() = %v, want the error ThrowError raised", err)
+	}
+}

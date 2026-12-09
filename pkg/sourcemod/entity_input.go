@@ -1,11 +1,11 @@
 package sourcemod
 
-func newEntityInput(name, variant string) entityInput {
-	return entityInput{name: name, variant: variant}
+func newEntityInput(name, value string) EntityInput {
+	return EntityInput{Name: name, Value: value}
 }
 
-// entityInput is an input the plugin sent with AcceptEntityInput.
-type entityInput struct {
-	name    string
-	variant string // value of the SetVariant* call before it, or ""
+// EntityInput is an input the plugin sent an entity with AcceptEntityInput.
+type EntityInput struct {
+	Name  string
+	Value string // value of the SetVariant* call before it, or ""
 }

@@ -20,14 +20,35 @@ type formatter struct {
 // format formats the string in argument fmtArg with the variadic arguments
 // after it. Variadic arguments are passed by reference, so each is an address.
 func (f *formatter) format(c vm.Call, fmtArg int) string {
-	format := c.String(fmtArg)
-	next := fmtArg + 1
-	arg := func() int {
-		if next > c.Count() {
+	var args []int32
+	for i := fmtArg + 1; i <= c.Count(); i++ {
+		args = append(args, c.Arg(i))
+	}
+	return f.render(c, c.String(fmtArg), args)
+}
+
+// vformat formats format with the variadic arguments of the plugin function
+// that called the native, from its argument varpos on, like VFormat.
+func (f *formatter) vformat(c vm.Call, format string, varpos int) string {
+	if varpos < 1 || varpos > c.LocalCount()+1 {
+		c.Throw("argument index %d is invalid (the function was passed %d)", varpos, c.LocalCount())
+	}
+	var args []int32
+	for i := varpos; i <= c.LocalCount(); i++ {
+		args = append(args, c.LocalArg(i))
+	}
+	return f.render(c, format, args)
+}
+
+// render formats format with args, the addresses of the values its specifiers take.
+func (f *formatter) render(c vm.Call, format string, args []int32) string {
+	next := 0
+	arg := func() int32 {
+		if next >= len(args) {
 			c.Throw("not enough arguments for format string %q", format)
 		}
 		next++
-		return next - 1
+		return args[next-1]
 	}
 
 	var out strings.Builder
@@ -67,34 +88,32 @@ func (f *formatter) format(c vm.Call, fmtArg int) string {
 			out.WriteByte('%')
 			continue
 		case 'd', 'i':
-			text = strconv.Itoa(int(c.Plugin().ReadCell(c.Arg(arg()))))
+			text = strconv.Itoa(int(c.Plugin().ReadCell(arg())))
 		case 'u':
-			text = strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(c.Arg(arg())))), 10)
+			text = strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(arg()))), 10)
 		case 'b':
-			text = strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(c.Arg(arg())))), 2)
+			text = strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(arg()))), 2)
 		case 'x':
-			text = strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(c.Arg(arg())))), 16)
+			text = strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(arg()))), 16)
 		case 'X':
-			text = strings.ToUpper(strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(c.Arg(arg())))), 16))
+			text = strings.ToUpper(strconv.FormatUint(uint64(uint32(c.Plugin().ReadCell(arg()))), 16))
 		case 'c':
-			text, numeric = string(rune(c.Plugin().ReadCell(c.Arg(arg())))), false
+			text, numeric = string(rune(c.Plugin().ReadCell(arg()))), false
 		case 'f':
 			if precision < 0 {
 				precision = 6
 			}
-			value := vm.CellFloat(c.Plugin().ReadCell(c.Arg(arg())))
+			value := vm.CellFloat(c.Plugin().ReadCell(arg()))
 			text = strconv.FormatFloat(float64(value), 'f', precision, 32)
 		case 's', 't', 'T':
-			text, numeric = c.String(arg()), false
+			text, numeric = c.Plugin().ReadString(arg()), false
 			if precision >= 0 && precision < len(text) {
 				text = text[:precision]
 			}
-		case 'N', 'L':
-			client := c.Plugin().ReadCell(c.Arg(arg()))
-			text, numeric = "Console", false
-			if client != 0 {
-				text = "Player " + strconv.Itoa(int(client))
-			}
+		case 'N':
+			text, numeric = f.clientName(c, int(c.Plugin().ReadCell(arg()))), false
+		case 'L':
+			text, numeric = f.clientLog(c, int(c.Plugin().ReadCell(arg()))), false
 		default:
 			c.Throw("invalid format specifier %%%c", format[i])
 		}
@@ -146,4 +165,39 @@ func (f *formatter) atof(text string) float32 {
 // itoa formats number in base 10.
 func (f *formatter) itoa(number int32) string {
 	return strconv.Itoa(int(number))
+}
+
+// client returns the connected client in slot index, raising SourceMod's
+// error for anything else. Formatting without a server (for natives a test
+// host adds) knows no clients.
+func (f *formatter) client(c vm.Call, index int) *client {
+	if f.s == nil || index < 1 || index > f.s.maxClients {
+		c.Throw("client index %d is invalid", index)
+	}
+	cl := f.s.clients[index]
+	if cl == nil {
+		c.Throw("client %d is not connected", index)
+	}
+	return cl
+}
+
+// clientName renders %N: the client's name, or "Console" for 0.
+func (f *formatter) clientName(c vm.Call, index int) string {
+	if index == 0 {
+		return "Console"
+	}
+	return f.client(c, index).name
+}
+
+// clientLog renders %L the way logs identify a player: name<userid><auth><>.
+func (f *formatter) clientLog(c vm.Call, index int) string {
+	if index == 0 {
+		return "Console<0><Console><Console>"
+	}
+	cl := f.client(c, index)
+	auth, _ := cl.authID(authIDSteam3)
+	if cl.fake() {
+		auth = "BOT"
+	}
+	return cl.name + "<" + strconv.Itoa(int(cl.userID)) + "><" + auth + "><>"
 }

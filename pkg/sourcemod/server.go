@@ -3,12 +3,45 @@ package sourcemod
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ampersoftware/sptest/pkg/vm"
+)
+
+const (
+	// firstUserID is the userid of the first client to connect.
+	firstUserID int32 = 2
+	// defaultSeed seeds the random number generator unless WithSeed changes it.
+	defaultSeed uint64 = 1
+	// rejectMessageCells is the size of OnClientConnect's rejectmsg buffer (255 bytes).
+	rejectMessageCells = 64
+
+	// SDKHookType values.
+	sdkHookOnTakeDamage          int32 = 2
+	sdkHookOnTakeDamagePost      int32 = 3
+	sdkHookOnTakeDamageAlive     int32 = 41
+	sdkHookOnTakeDamageAlivePost int32 = 42
+
+	// pluginChanged is Plugin_Changed: a hook changed its by-reference arguments.
+	pluginChanged int32 = 1
+
+	// ReplySource values.
+	replyToConsole int32 = 0
+	replyToChat    int32 = 1
+
+	// HookMode values.
+	hookModePre  int32 = 0
+	hookModePost int32 = 1
+
+	// m_lifeState values.
+	lifeAlive int32 = 0
+	lifeDead  int32 = 2
 )
 
 func newServer() *server {
@@ -19,10 +52,16 @@ func newServer() *server {
 		events:     map[string][]*eventHook{},
 		commands:   map[string]*command{},
 		listeners:  map[string][]vm.FuncID{},
+		clients:    map[int]*client{},
+		nextUserID: firstUserID,
+		items:      map[int32]*itemDefinition{},
+		libraries:  map[string]bool{},
+		memory:     newAddressSpace(),
+		detours:    map[string]*dynamicHook{},
 		maxClients: DefaultMaxClients,
 		mapName:    "unknown",
-		random:     rand.New(rand.NewPCG(1, 2)),
 	}
+	s.SetSeed(defaultSeed)
 	s.formatter = newFormatter(s)
 	return s
 }
@@ -41,11 +80,25 @@ type server struct {
 	variant   string                 // value set by SetVariant* for the next AcceptEntityInput
 	formatter *formatter
 
+	clients     map[int]*client // connected clients by slot
+	nextUserID  int32
+	command     []string // arguments of the command running, [0] being its name
+	replySource int32    // where ReplyToCommand sends replies to a client
+	queued      []string // ServerCommand lines waiting for the next frame
+	items       map[int32]*itemDefinition
+	libraries   map[string]bool // libraries loaded plugins and extensions registered, by name
+	memory      *addressSpace
+	detours     map[string]*dynamicHook // DynamicDetours by gamedata function, the latest created
+	calls       []string
+
 	gameRoot   string // directory standing in for addons/sourcemod
 	maxClients int
 	mapName    string
 	gameTime   float32
 	random     *rand.Rand
+	seed       uint64
+	forced     []int32   // values the next GetRandomInt calls return
+	forcedF    []float32 // values the next GetRandomFloat calls return
 
 	output    []string
 	errors    []error
@@ -66,6 +119,9 @@ func (s *server) natives() map[string]vm.NativeFunc {
 		newEventNatives(s).bindings(),
 		newCommandNatives(s).bindings(),
 		newGameDataNatives(s).bindings(),
+		newDynamicHookNatives(s).bindings(),
+		newMemoryNatives(s).bindings(),
+		newTF2Natives(s).bindings(),
 		newKeyValuesNatives(s).bindings(),
 		newArrayListNatives(s).bindings(),
 	} {
@@ -125,18 +181,38 @@ func (s *server) Advance(seconds float32) error {
 
 func (s *server) GameTime() float32 { return s.gameTime }
 
-// runFrame advances one frame.
+// runFrame advances one frame: queued server commands run, then due timers,
+// then OnGameFrame; kicked clients disconnect and removed entities are
+// deleted at the end.
 func (s *server) runFrame() {
 	s.gameTime += TickInterval
+	s.executeQueued()
 	for _, t := range slices.Clone(s.timers) {
 		if !t.killed && t.next <= s.gameTime {
 			s.fireTimer(t)
 		}
 	}
 	s.forward("OnGameFrame")
+	for _, index := range slices.Sorted(maps.Keys(s.clients)) {
+		if s.clients[index].kicking {
+			s.disconnectClient(index)
+		}
+	}
 	for _, index := range s.entities.pendingRemoval() {
-		s.forward("OnEntityDestroyed", int32(index))
-		s.entities.delete(index)
+		s.deleteEntity(index)
+	}
+}
+
+// deleteEntity deletes an entity, firing OnEntityDestroyed, and unequips it
+// from the client holding it.
+func (s *server) deleteEntity(index int) {
+	s.forward("OnEntityDestroyed", int32(index))
+	s.entities.delete(index)
+	s.memory.clearEntity(index)
+	for _, cl := range s.clients {
+		if slot := cl.slotOf(index); slot >= 0 {
+			delete(cl.weapons, slot)
+		}
 	}
 }
 
@@ -181,6 +257,10 @@ func (s *server) ConVar(name string) (ConVar, bool) {
 	return cv, true
 }
 
+func (s *server) AddLibrary(name string) { s.libraries[name] = true }
+
+func (s *server) LibraryExists(name string) bool { return s.libraries[name] }
+
 func (s *server) AddConVar(name, value string) ConVar {
 	return s.registerConVar(name, value, "", 0)
 }
@@ -206,6 +286,236 @@ func (s *server) registerConVar(name, value, description string, flags int32) *c
 	cv.handle = s.handles.alloc(cv)
 	s.conVars[key] = cv
 	return cv
+}
+
+func (s *server) ConnectClient(name string, kind ClientKind, accountID int) (int, error) {
+	index := -1
+	var rejected error
+	err := s.action(func() {
+		index, rejected = s.connectClient(name, kind, int32(accountID))
+	})
+	if rejected != nil {
+		return -1, rejected
+	}
+	return index, err
+}
+
+// connectClient takes the lowest free slot for a new client and runs the
+// connection forwards. Fake clients cannot be rejected; SourceMod connects
+// them when they are put in the server, so OnClientConnect runs then too.
+func (s *server) connectClient(name string, kind ClientKind, accountID int32) (int, error) {
+	index := 1
+	for ; index <= s.maxClients && s.clients[index] != nil; index++ {
+	}
+	if index > s.maxClients {
+		return -1, ErrNoFreeSlot
+	}
+	if kind != ClientHuman {
+		accountID = 0
+	} else if accountID == 0 {
+		accountID = 100000 + s.nextUserID
+	}
+	cl := newClient(index, s.nextUserID, name, kind, accountID)
+	s.nextUserID++
+
+	rejectMessage := make([]int32, rejectMessageCells)
+	if s.forwardOr("OnClientConnect", 1, int32(index), rejectMessage, int32(rejectMessageCells*4)) == 0 && kind == ClientHuman {
+		return -1, fmt.Errorf("%w: %s", ErrClientRejected, s.cellString(rejectMessage))
+	}
+	s.clients[index] = cl
+	s.forward("OnClientConnected", int32(index))
+	auth, _ := cl.authID(authIDEngine)
+	if kind == ClientHuman {
+		s.forward("OnClientAuthorized", int32(index), auth)
+	}
+
+	ent := s.entities.createAt(index, "player")
+	ent.props[teamProp] = int32(0)
+	ent.props[lifeStateProp] = lifeDead
+	cl.inGame = true
+	s.forward("OnEntityCreated", int32(index), "player")
+	s.forward("OnClientPutInServer", int32(index))
+	if kind != ClientHuman && s.clients[index] == cl {
+		s.forward("OnClientAuthorized", int32(index), auth)
+	}
+	if s.clients[index] == cl { // not kicked straight away
+		s.forward("OnClientPostAdminCheck", int32(index))
+	}
+	return index, nil
+}
+
+// cellString decodes a NUL-terminated string from the bytes of cells.
+func (s *server) cellString(cells []int32) string {
+	var text []byte
+	for _, cell := range cells {
+		for shift := 0; shift < 32; shift += 8 {
+			b := byte(uint32(cell) >> shift)
+			if b == 0 {
+				return string(text)
+			}
+			text = append(text, b)
+		}
+	}
+	return string(text)
+}
+
+func (s *server) DisconnectClient(client int) error {
+	if s.clients[client] == nil {
+		return fmt.Errorf("%w: %d", ErrNoClient, client)
+	}
+	return s.action(func() {
+		s.disconnectClient(client)
+	})
+}
+
+// disconnectClient runs the disconnect forwards, then frees the slot and
+// deletes the player entity.
+func (s *server) disconnectClient(client int) {
+	s.forward("OnClientDisconnect", int32(client))
+	delete(s.clients, client)
+	if s.entities.get(client) != nil {
+		s.deleteEntity(client)
+	}
+	s.forward("OnClientDisconnect_Post", int32(client))
+}
+
+func (s *server) IsClientInGame(client int) bool {
+	cl := s.clients[client]
+	return cl != nil && cl.inGame
+}
+
+func (s *server) ClientUserID(client int) int {
+	if cl := s.clients[client]; cl != nil {
+		return int(cl.userID)
+	}
+	return 0
+}
+
+func (s *server) ClientName(client int) string {
+	if cl := s.clients[client]; cl != nil {
+		return cl.name
+	}
+	return ""
+}
+
+// alive reports whether the player entity index is alive.
+func (s *server) alive(index int) bool {
+	ent := s.entities.get(index)
+	if ent == nil {
+		return false
+	}
+	state, _ := ent.props[lifeStateProp].(int32)
+	return state == lifeAlive
+}
+
+// clientByUserID returns the slot of the client with userid, or 0.
+func (s *server) clientByUserID(userID int32) int {
+	for index, cl := range s.clients {
+		if cl.userID == userID {
+			return index
+		}
+	}
+	return 0
+}
+
+func (s *server) RunCommand(client int, line string) error {
+	if client != 0 && !s.IsClientInGame(client) {
+		return fmt.Errorf("%w: %d", ErrNoClient, client)
+	}
+	return s.action(func() {
+		s.runCommand(client, line)
+	})
+}
+
+// runCommand runs a console command line as client: OnClientCommand (for a
+// client), then the command's listeners, then the command the plugin
+// registered. Plugin_Handled or higher from any of them stops the rest.
+// Admin commands are refused to clients, who have no admin flags.
+func (s *server) runCommand(client int, line string) {
+	args := s.splitCommand(line)
+	if len(args) == 0 {
+		return
+	}
+	previous, previousSource := s.command, s.replySource
+	s.command, s.replySource = args, replyToConsole
+	defer func() { s.command, s.replySource = previous, previousSource }()
+
+	name := strings.ToLower(args[0])
+	argc := int32(len(args) - 1)
+	if client != 0 && s.forward("OnClientCommand", int32(client), argc) >= pluginHandled {
+		return
+	}
+	for _, listener := range slices.Concat(s.listeners[name], s.listeners[""]) {
+		if s.call(listener, int32(client), args[0], argc) >= pluginHandled {
+			return
+		}
+	}
+	cmd, ok := s.commands[name]
+	switch {
+	case !ok && client == 0 && len(s.listeners[name]) == 0:
+		s.print("Unknown command \"" + args[0] + "\"")
+	case !ok:
+	case cmd.adminFlags != 0 && client != 0:
+		s.reply(client, "[SM] You do not have access to this command.")
+	default:
+		s.call(cmd.callback, int32(client), argc)
+	}
+}
+
+// splitCommand splits a command line into arguments the way the engine
+// tokenizes it: on spaces, with double quotes grouping.
+func (s *server) splitCommand(line string) []string {
+	var args []string
+	var current strings.Builder
+	quoted, started := false, false
+	for _, r := range line {
+		switch {
+		case r == '"':
+			quoted, started = !quoted, true
+		case !quoted && (r == ' ' || r == '\t' || r == '\n'):
+			if started {
+				args = append(args, current.String())
+				current.Reset()
+				started = false
+			}
+		default:
+			current.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		args = append(args, current.String())
+	}
+	return args
+}
+
+// executeQueued runs the commands ServerCommand queued.
+func (s *server) executeQueued() {
+	queued := s.queued
+	s.queued = nil
+	for _, line := range queued {
+		for _, statement := range strings.Split(line, ";") {
+			s.runCommand(0, statement)
+		}
+	}
+}
+
+// reply sends a command's reply to client: the server console for 0, else
+// the client's console or chat, as the command was run from.
+func (s *server) reply(client int, text string) {
+	switch {
+	case client == 0:
+		s.print(text)
+	case s.replySource == replyToChat:
+		s.message(client, "chat", text)
+	default:
+		s.message(client, "console", text)
+	}
+}
+
+// message records text sent to client on channel (chat, hint, center or console).
+func (s *server) message(client int, channel, text string) {
+	s.print("[" + channel + " #" + strconv.Itoa(client) + "] " + text)
 }
 
 func (s *server) FireEvent(name string, fields map[string]any) error {
@@ -285,7 +595,170 @@ func (s *server) closeHandle(handle int32) {
 	s.handles.free(handle)
 }
 
+func (s *server) EntityInputs(index int) []EntityInput {
+	if ent := s.entities.get(index); ent != nil {
+		return slices.Clone(ent.inputs)
+	}
+	return nil
+}
+
+func (s *server) EntityAddress(index int) int32 {
+	return int32(s.memory.entityAddress(index))
+}
+
+func (s *server) DamageEntity(victim, attacker int, damage float32, damageType int) (float32, error) {
+	if s.entities.get(victim) == nil {
+		return 0, fmt.Errorf("%w: %d", ErrNoEntity, victim)
+	}
+	dealt := float32(0)
+	err := s.action(func() {
+		dealt = s.takeDamage(victim, int32(attacker), int32(attacker), damage, int32(damageType), -1)
+	})
+	return dealt, err
+}
+
+// takeDamage runs victim's OnTakeDamage hooks, then (for a living player)
+// its OnTakeDamageAlive hooks, and the post hooks of both with the damage
+// that went through. A pre hook returning Plugin_Changed changes the damage
+// for the hooks after it; Plugin_Handled or higher blocks it. It returns the
+// damage dealt.
+func (s *server) takeDamage(victim int, attacker, inflictor int32, damage float32, damageType, weapon int32) float32 {
+	kinds := [][2]int32{{sdkHookOnTakeDamage, sdkHookOnTakeDamagePost}}
+	if cl := s.clients[victim]; cl != nil && cl.inGame && s.alive(victim) {
+		kinds = append(kinds, [2]int32{sdkHookOnTakeDamageAlive, sdkHookOnTakeDamageAlivePost})
+	}
+	for _, kind := range kinds {
+		for _, hook := range s.entityHooks(victim, kind[0]) {
+			hookAttacker, hookInflictor, hookDamage, hookType, hookWeapon := attacker, inflictor, damage, damageType, weapon
+			result := s.call(hook.callback, int32(victim), &hookAttacker, &hookInflictor, &hookDamage, &hookType,
+				&hookWeapon, make([]int32, 3), make([]int32, 3), int32(0))
+			if result >= pluginHandled {
+				return 0
+			}
+			if result == pluginChanged {
+				attacker, inflictor, damage, damageType, weapon = hookAttacker, hookInflictor, hookDamage, hookType, hookWeapon
+			}
+		}
+	}
+	for _, kind := range kinds {
+		for _, hook := range s.entityHooks(victim, kind[1]) {
+			s.call(hook.callback, int32(victim), attacker, inflictor, damage, damageType, weapon,
+				make([]int32, 3), make([]int32, 3), int32(0))
+		}
+	}
+	return damage
+}
+
+// entityHooks returns entity index's SDKHooks of kind.
+func (s *server) entityHooks(index int, kind int32) []entityHook {
+	ent := s.entities.get(index)
+	if ent == nil {
+		return nil
+	}
+	var hooks []entityHook
+	for _, hook := range ent.hooks {
+		if hook.kind == kind {
+			hooks = append(hooks, hook)
+		}
+	}
+	return hooks
+}
+
+func (s *server) CallDetour(name string, this int32, params ...any) (int32, int32, error) {
+	hook, ok := s.detours[name]
+	if !ok {
+		return 0, 0, fmt.Errorf("%w: %s", ErrNoDetour, name)
+	}
+	if len(params) != len(hook.argTypes) {
+		return 0, 0, fmt.Errorf("sourcemod: %s takes %d arguments, got %d", name, len(hook.argTypes), len(params))
+	}
+	var result, value int32
+	err := s.action(func() {
+		result, value = s.callDetour(hook, this, params)
+	})
+	return result, value, err
+}
+
+func (s *server) DetourArgTypes(name string) ([]string, bool) {
+	hook, ok := s.detours[name]
+	if !ok {
+		return nil, false
+	}
+	return slices.Clone(hook.argTypes), true
+}
+
+// callDetour runs a detour's pre callback, then its post callback, passing
+// the this pointer, the DHookReturn and the DHookParam each as the gamedata
+// signature calls for. It returns the pre callback's MRESReturn and the
+// return value the callbacks left.
+func (s *server) callDetour(hook *dynamicHook, this int32, params []any) (int32, int32) {
+	ret := newDynamicHookReturn(hook.returnType)
+	retHandle := s.handles.alloc(ret)
+	paramsHandle := s.handles.alloc(newDynamicHookParams(hook.argTypes, params))
+	defer s.handles.free(retHandle)
+	defer s.handles.free(paramsHandle)
+
+	var args []any
+	if hook.thisType != "ignore" {
+		args = append(args, this)
+	}
+	if hook.returnType != "void" {
+		args = append(args, retHandle)
+	}
+	if len(hook.argTypes) > 0 {
+		args = append(args, paramsHandle)
+	}
+	var result int32
+	if callback, ok := hook.callbacks[hookModePre]; ok {
+		result = s.call(callback, args...)
+	}
+	if callback, ok := hook.callbacks[hookModePost]; ok {
+		s.call(callback, args...)
+	}
+	return result, ret.value
+}
+
+func (s *server) DefineItem(itemDefIndex int, slot int) {
+	s.items[int32(itemDefIndex)] = newItemDefinition(slot)
+}
+
+func (s *server) StoreMemory(address int32, value int32, size int) {
+	if size != 1 && size != 2 && size != 4 {
+		panic(fmt.Sprintf("sourcemod: StoreMemory size %d is not 1, 2 or 4", size))
+	}
+	s.memory.store(uint32(address), value, size)
+}
+
+func (s *server) LoadMemory(address int32, size int) int32 {
+	if size != 1 && size != 2 && size != 4 {
+		panic(fmt.Sprintf("sourcemod: LoadMemory size %d is not 1, 2 or 4", size))
+	}
+	return s.memory.load(uint32(address), size)
+}
+
+func (s *server) SetGameRoot(dir string) {
+	if absolute, err := filepath.Abs(dir); err == nil {
+		dir = absolute
+	}
+	s.gameRoot = dir
+}
+
+func (s *server) GameRoot() string { return s.gameRoot }
+
+func (s *server) SetSeed(seed uint64) {
+	s.seed = seed
+	s.random = rand.New(rand.NewPCG(seed, seed))
+}
+
+func (s *server) Seed() uint64 { return s.seed }
+
+func (s *server) ForceRandomInt(value int) { s.forced = append(s.forced, int32(value)) }
+
+func (s *server) ForceRandomFloat(value float32) { s.forcedF = append(s.forcedF, value) }
+
 func (s *server) Output() []string { return slices.Clone(s.output) }
+
+func (s *server) Calls() []string { return slices.Clone(s.calls) }
 
 func (s *server) Errors() []error { return slices.Clone(s.errors) }
 
@@ -310,9 +783,15 @@ func (s *server) report(err error) {
 
 // forward calls the public function name if the plugin defines it.
 func (s *server) forward(name string, args ...any) int32 {
+	return s.forwardOr(name, 0, args...)
+}
+
+// forwardOr calls the public function name, returning fallback when the
+// plugin does not define it.
+func (s *server) forwardOr(name string, fallback int32, args ...any) int32 {
 	fn, ok := s.plugin.Public(name)
 	if !ok {
-		return 0
+		return fallback
 	}
 	return s.call(fn, args...)
 }
@@ -332,4 +811,23 @@ func (s *server) call(fn vm.FuncID, args ...any) int32 {
 // print records a line of server output.
 func (s *server) print(line string) {
 	s.output = append(s.output, line)
+}
+
+// record logs a call to a native whose effect lives outside the fake server,
+// rendering its arguments: strings quoted, float32 with %g, the rest with %v.
+func (s *server) record(name string, args ...any) {
+	rendered := make([]string, len(args))
+	for i, arg := range args {
+		switch value := arg.(type) {
+		case string:
+			rendered[i] = strconv.Quote(value)
+		case float32:
+			rendered[i] = strconv.FormatFloat(float64(value), 'g', -1, 32)
+		case [3]float32:
+			rendered[i] = fmt.Sprintf("{%g, %g, %g}", value[0], value[1], value[2])
+		default:
+			rendered[i] = fmt.Sprint(value)
+		}
+	}
+	s.calls = append(s.calls, name+"("+strings.Join(rendered, ", ")+")")
 }

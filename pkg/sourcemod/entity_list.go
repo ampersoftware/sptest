@@ -1,6 +1,9 @@
 package sourcemod
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 func newEntityList(maxClients int) *entityList {
 	return &entityList{firstFree: maxClients + 1, entities: map[int]*entity{0: newEntity(0, "worldspawn")}}
@@ -24,6 +27,17 @@ func (l *entityList) create(classname string) *entity {
 		}
 	}
 	return nil
+}
+
+// createAt adds an entity of classname at index, which must be free: the
+// engine places a client's player entity in the client's slot.
+func (l *entityList) createAt(index int, classname string) *entity {
+	if _, taken := l.entities[index]; taken {
+		panic(fmt.Sprintf("sourcemod: entity %d already exists", index))
+	}
+	ent := newEntity(index, classname)
+	l.entities[index] = ent
+	return ent
 }
 
 // get returns the live entity at index, or nil.

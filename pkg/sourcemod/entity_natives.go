@@ -3,6 +3,7 @@ package sourcemod
 import (
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"strconv"
 
 	"github.com/ampersoftware/sptest/pkg/vm"
@@ -36,6 +37,9 @@ func (n *entityNatives) bindings() map[string]vm.NativeFunc {
 		"GetEntityClassname":    n.getEntityClassname,
 		"GetEdictClassname":     n.getEntityClassname,
 		"SDKHook":               n.sdkHook,
+		"SDKHookEx":             n.sdkHookEx,
+		"SDKUnhook":             n.sdkUnhook,
+		"SDKHooks_TakeDamage":   n.takeDamage,
 		"FindSendPropInfo":      n.findSendPropInfo,
 		"GetEntProp":            n.getEntProp,
 		"SetEntProp":            n.setEntProp,
@@ -240,5 +244,47 @@ func (n *entityNatives) getEntPropVector(c vm.Call) int32 {
 func (n *entityNatives) setEntPropVector(c vm.Call) int32 {
 	cells := c.Array(4, 3)
 	n.entity(c, 1).props[n.propKey(c, 3, 5)] = [3]float32{vm.CellFloat(cells[0]), vm.CellFloat(cells[1]), vm.CellFloat(cells[2])}
+	return 0
+}
+
+// SDKHookEx(int entity, SDKHookType type, SDKHookCB callback) returns whether it hooked.
+func (n *entityNatives) sdkHookEx(c vm.Call) int32 {
+	ent := n.s.entities.get(c.Int(1))
+	if ent == nil {
+		return 0
+	}
+	ent.hooks = append(ent.hooks, newEntityHook(c.Arg(2), c.Func(3)))
+	return 1
+}
+
+// SDKUnhook(int entity, SDKHookType type, SDKHookCB callback)
+func (n *entityNatives) sdkUnhook(c vm.Call) int32 {
+	ent := n.s.entities.get(c.Int(1))
+	if ent == nil {
+		return 0
+	}
+	kind, callback := c.Arg(2), c.Func(3)
+	ent.hooks = slices.DeleteFunc(ent.hooks, func(hook entityHook) bool { return hook.kind == kind && hook.callback == callback })
+	return 0
+}
+
+// SDKHooks_TakeDamage(int entity, int inflictor, int attacker, float damage,
+// int damageType=DMG_GENERIC, int weapon=-1, const float damageForce[3]=NULL_VECTOR,
+// const float damagePosition[3]=NULL_VECTOR, bool bypassHooks=true) runs the
+// entity's damage hooks unless bypassHooks is set.
+func (n *entityNatives) takeDamage(c vm.Call) int32 {
+	victim := n.entity(c, 1)
+	damageType, weapon := int32(0), int32(-1)
+	if c.Count() >= 5 {
+		damageType = c.Arg(5)
+	}
+	if c.Count() >= 6 {
+		weapon = c.Arg(6)
+	}
+	n.s.record("SDKHooks_TakeDamage", victim.index, c.Arg(2), c.Arg(3), c.Float(4), damageType)
+	if c.Count() >= 9 && c.Bool(9) {
+		return 0
+	}
+	n.s.takeDamage(victim.index, c.Arg(3), c.Arg(2), c.Float(4), damageType, weapon)
 	return 0
 }

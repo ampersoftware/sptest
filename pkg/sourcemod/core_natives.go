@@ -34,8 +34,11 @@ func (n *coreNatives) bindings() map[string]vm.NativeFunc {
 		"IntToString":          n.intToString,
 		"Format":               n.format,
 		"FormatEx":             n.format,
+		"VFormat":              n.vformat,
 		"BuildPath":            n.buildPath,
 		"SetFailState":         n.setFailState,
+		"ThrowError":           n.throwError,
+		"LibraryExists":        n.libraryExists,
 		"Handle.~Handle":       n.closeHandle,
 		"CloseHandle":          n.closeHandle,
 		"Handle.Close":         n.closeHandle,
@@ -43,13 +46,11 @@ func (n *coreNatives) bindings() map[string]vm.NativeFunc {
 		"GetEngineTime":        n.getGameTime,
 		"GetRandomInt":         n.getRandomInt,
 		"GetRandomFloat":       n.getRandomFloat,
+		"SetRandomSeed":        n.setRandomSeed,
 		"GetCurrentMap":        n.getCurrentMap,
 		"PrintToServer":        n.printToServer,
 		"LogMessage":           n.logMessage,
 		"LogError":             n.logError,
-		"PrintToChatAll":       n.noop,
-		"PrintCenterTextAll":   n.noop,
-		"PrintHintTextToAll":   n.noop,
 	}
 }
 
@@ -118,6 +119,11 @@ func (n *coreNatives) format(c vm.Call) int32 {
 	return c.SetString(1, c.Arg(2), n.s.formatter.format(c, 3))
 }
 
+// VFormat(char[] buffer, int maxlength, const char[] format, int varpos)
+func (n *coreNatives) vformat(c vm.Call) int32 {
+	return c.SetString(1, c.Arg(2), n.s.formatter.vformat(c, c.String(3), c.Int(4)))
+}
+
 // BuildPath(PathType type, char[] buffer, int maxlength, const char[] fmt, any ...)
 // resolves Path_SM paths against the game root.
 func (n *coreNatives) buildPath(c vm.Call) int32 {
@@ -129,6 +135,17 @@ func (n *coreNatives) buildPath(c vm.Call) int32 {
 }
 
 // SetFailState(const char[] string, any ...) stops the plugin.
+// ThrowError(const char[] fmt, any ...) raises a script error in the plugin.
+func (n *coreNatives) throwError(c vm.Call) int32 {
+	c.Throw("%s", n.s.formatter.format(c, 1))
+	return 0
+}
+
+// LibraryExists(const char[] name)
+func (n *coreNatives) libraryExists(c vm.Call) int32 {
+	return vm.Bool(n.s.LibraryExists(c.String(1)))
+}
+
 func (n *coreNatives) setFailState(c vm.Call) int32 {
 	message := c.String(1)
 	if c.Count() > 1 {
@@ -163,6 +180,14 @@ func (n *coreNatives) getRandomInt(c vm.Call) int32 {
 	if low > high {
 		low, high = high, low
 	}
+	if len(n.s.forced) > 0 {
+		value := n.s.forced[0]
+		n.s.forced = n.s.forced[1:]
+		if value < low || value > high {
+			c.Throw("the test forced GetRandomInt to return %d, outside the bounds %d..%d of this call", value, low, high)
+		}
+		return value
+	}
 	return low + n.s.random.Int32N(high-low+1)
 }
 
@@ -172,7 +197,21 @@ func (n *coreNatives) getRandomFloat(c vm.Call) int32 {
 	if c.Count() >= 2 {
 		low, high = c.Float(1), c.Float(2)
 	}
+	if len(n.s.forcedF) > 0 {
+		value := n.s.forcedF[0]
+		n.s.forcedF = n.s.forcedF[1:]
+		if value < min(low, high) || value > max(low, high) {
+			c.Throw("the test forced GetRandomFloat to return %g, outside the bounds %g..%g of this call", value, low, high)
+		}
+		return vm.Float(value)
+	}
 	return vm.Float(low + n.s.random.Float32()*(high-low))
+}
+
+// SetRandomSeed(int seed)
+func (n *coreNatives) setRandomSeed(c vm.Call) int32 {
+	n.s.SetSeed(uint64(uint32(c.Arg(1))))
+	return 0
 }
 
 // GetCurrentMap(char[] buffer, int maxlength)

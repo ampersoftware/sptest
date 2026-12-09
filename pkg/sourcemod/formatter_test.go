@@ -11,16 +11,19 @@ public void OnPluginStart()
 {
 	char buffer[256];
 	Format(buffer, sizeof(buffer), "%d|%i|%5d|%-4d|%05d|%u|%b|%x|%X|%c|%.2f|%f|%s|%.3s|%8s|%%|%N|%L",
-		-7, 3, 42, 1, -12, -1, 5, 255, 255, 'A', 3.14159, 0.5, "str", "abcdef", "right", 0, 2);
+		-7, 3, 42, 1, -12, -1, 5, 255, 255, 'A', 3.14159, 0.5, "str", "abcdef", "right", 0, 1);
 	PrintToServer("%s", buffer);
 }
 `)
+	if _, err := s.ConnectClient("Alice", ClientHuman, 0); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
 
-	want := "-7|3|   42|1   |-0012|4294967295|101|ff|FF|A|3.14|0.500000|str|abc|   right|%|Console|Player 2"
+	want := "-7|3|   42|1   |-0012|4294967295|101|ff|FF|A|3.14|0.500000|str|abc|   right|%|Console|Alice<2><[U:1:100002]><>"
 	if got := s.Output(); !slices.Equal(got, []string{want}) {
 		t.Errorf("Output() = %q, want %q", got, want)
 	}

@@ -1,7 +1,6 @@
 package sourcemod
 
 import (
-	"math/rand/v2"
 	"path/filepath"
 
 	"github.com/ampersoftware/sptest/pkg/smx"
@@ -53,7 +52,7 @@ func WithMapName(name string) Option {
 // WithSeed seeds the random number generator behind GetRandomInt and GetRandomFloat.
 func WithSeed(seed uint64) Option {
 	return func(s *server) {
-		s.random = rand.New(rand.NewPCG(seed, seed))
+		s.SetSeed(seed)
 	}
 }
 

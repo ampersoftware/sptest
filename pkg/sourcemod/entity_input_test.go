@@ -7,7 +7,7 @@ func TestEntityInput_HoldsTheNameAndVariant(t *testing.T) {
 
 	input := newEntityInput("SetHealth", "5")
 
-	if input.name != "SetHealth" || input.variant != "5" {
+	if input.Name != "SetHealth" || input.Value != "5" {
 		t.Errorf("newEntityInput() = %+v", input)
 	}
 }

@@ -12,6 +12,20 @@ const (
 	sdkConfVirtual   int32 = 0
 	sdkConfSignature int32 = 1
 	sdkConfAddress   int32 = 2
+
+	// SDKCallType values with a this pointer.
+	sdkCallEntity int32 = 1
+	sdkCallPlayer int32 = 2
+	sdkCallRaw    int32 = 5
+
+	// SDKType values.
+	sdkTypeCBaseEntity int32 = 0
+	sdkTypeCBasePlayer int32 = 1
+	sdkTypeVector      int32 = 2
+	sdkTypeQAngle      int32 = 3
+	sdkTypeFloat       int32 = 5
+	sdkTypeEdict       int32 = 6
+	sdkTypeString      int32 = 7
 )
 
 func newGameDataNatives(s *server) *gameDataNatives {
@@ -21,7 +35,8 @@ func newGameDataNatives(s *server) *gameDataNatives {
 // gameDataNatives implements gamedata files, SDK call preparation and DHooks
 // setup. Entries are checked against the plugin's real gamedata, so a missing
 // or misspelled entry fails the way it would on a server. Calling into the
-// game itself (SDKCall, running detours) is not faked.
+// game itself is not faked: SDKCall is recorded and returns null (-1 for an
+// entity, 0 otherwise), and detours run only when the test calls them.
 type gameDataNatives struct {
 	s *server
 }
@@ -37,6 +52,7 @@ func (n *gameDataNatives) bindings() map[string]vm.NativeFunc {
 		"PrepSDKCall_AddParameter":  n.prepSDKCallAddParameter,
 		"PrepSDKCall_SetReturnInfo": n.prepSDKCallSetReturnInfo,
 		"EndPrepSDKCall":            n.endPrepSDKCall,
+		"SDKCall":                   n.sdkCall,
 		"DynamicHook.FromConf":      n.dynamicHookFromConf,
 		"DynamicDetour.FromConf":    n.dynamicDetourFromConf,
 		"DynamicDetour.Enable":      n.enableDetour,
@@ -116,7 +132,7 @@ func (n *gameDataNatives) prepSDKCallAddParameter(c vm.Call) int32 {
 
 // PrepSDKCall_SetReturnInfo(SDKType type, SDKPassMethod pass, int decflags=0, int encflags=0)
 func (n *gameDataNatives) prepSDKCallSetReturnInfo(c vm.Call) int32 {
-	n.preparing(c)
+	n.preparing(c).returnType = c.Arg(1)
 	return 0
 }
 
@@ -134,20 +150,26 @@ func (n *gameDataNatives) endPrepSDKCall(c vm.Call) int32 {
 // the function or its offset is missing from gamedata.
 func (n *gameDataNatives) dynamicHookFromConf(c vm.Call) int32 {
 	name := c.String(2)
-	if !n.gameData(c, 1).resolvesFunction(name, false) {
+	g := n.gameData(c, 1)
+	if !g.resolvesFunction(name, false) {
 		return 0
 	}
-	return n.s.handles.alloc(newDynamicHook(name, false))
+	thisType, returnType, argTypes := g.signature(name)
+	return n.s.handles.alloc(newDynamicHook(name, false, thisType, returnType, argTypes))
 }
 
 // DynamicDetour.FromConf(GameData gameconf, const char[] name) returns null when
 // the function or its signature is missing from gamedata.
 func (n *gameDataNatives) dynamicDetourFromConf(c vm.Call) int32 {
 	name := c.String(2)
-	if !n.gameData(c, 1).resolvesFunction(name, true) {
+	g := n.gameData(c, 1)
+	if !g.resolvesFunction(name, true) {
 		return 0
 	}
-	return n.s.handles.alloc(newDynamicHook(name, true))
+	thisType, returnType, argTypes := g.signature(name)
+	hook := newDynamicHook(name, true, thisType, returnType, argTypes)
+	n.s.detours[name] = hook
+	return n.s.handles.alloc(hook)
 }
 
 // DynamicDetour.Enable(HookMode mode, DHookCallback callback)
@@ -172,4 +194,61 @@ func (n *gameDataNatives) hookGamerules(c vm.Call) int32 {
 	hook.gamerules = true
 	hook.callbacks[c.Arg(2)] = c.Func(3)
 	return 1
+}
+
+// SDKCall(Handle call, any ...) records the call with its this pointer and
+// arguments, read by the types it was prepared with. A string return takes a
+// buffer and its size before the arguments, a vector return a buffer.
+func (n *gameDataNatives) sdkCall(c vm.Call) int32 {
+	call, ok := n.s.handles.get(c, 1).(*sdkCall)
+	if !ok {
+		c.Throw("handle %x is not an SDK call", c.Arg(1))
+	}
+	next := 2
+	switch call.returnType {
+	case sdkTypeString:
+		next += 2
+	case sdkTypeVector, sdkTypeQAngle:
+		next++
+	}
+	cell := func() int32 {
+		if next > c.Count() {
+			c.Throw("SDKCall %s expects more arguments", call.name)
+		}
+		next++
+		return c.Plugin().ReadCell(c.Arg(next - 1))
+	}
+	args := []any{call.name}
+	if call.callType == sdkCallEntity || call.callType == sdkCallPlayer || call.callType == sdkCallRaw {
+		args = append(args, cell())
+	}
+	for _, param := range call.params {
+		switch param {
+		case sdkTypeString:
+			if next > c.Count() {
+				c.Throw("SDKCall %s expects more arguments", call.name)
+			}
+			args = append(args, c.String(next))
+			next++
+		case sdkTypeFloat:
+			args = append(args, vm.CellFloat(cell()))
+		case sdkTypeVector, sdkTypeQAngle:
+			if next > c.Count() {
+				c.Throw("SDKCall %s expects more arguments", call.name)
+			}
+			cells := c.Array(next, 3)
+			args = append(args, [3]float32{vm.CellFloat(cells[0]), vm.CellFloat(cells[1]), vm.CellFloat(cells[2])})
+			next++
+		default:
+			args = append(args, cell())
+		}
+	}
+	n.s.record("SDKCall", args...)
+	switch call.returnType {
+	case sdkTypeCBaseEntity, sdkTypeCBasePlayer, sdkTypeEdict:
+		return -1
+	case sdkTypeString:
+		c.SetString(2, c.Plugin().ReadCell(c.Arg(3)), "")
+	}
+	return 0
 }

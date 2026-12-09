@@ -113,7 +113,7 @@ public void OnEntityCreated(int entity, const char[] classname)
 	}
 
 	ent := s.entities.get(index)
-	if len(ent.inputs) != 2 || ent.inputs[0] != newEntityInput("SetHealth", "5") || ent.inputs[1].name != "Kill" {
+	if len(ent.inputs) != 2 || ent.inputs[0] != newEntityInput("SetHealth", "5") || ent.inputs[1].Name != "Kill" {
 		t.Errorf("inputs = %+v, want SetHealth(5) then Kill", ent.inputs)
 	}
 	if err = s.RunFrames(1); err != nil {
@@ -153,5 +153,37 @@ Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, in
 
 	if hooks := s.entities.get(index).hooks; len(hooks) != 1 || s.plugin.FuncName(hooks[0].callback) != "OnTakeDamage" {
 		t.Errorf("hooks = %+v, want OnTakeDamage", hooks)
+	}
+}
+
+func TestEntityNatives_SDKUnhookRemovesAHookAndTakeDamageRunsTheRest(t *testing.T) {
+	s := loadServer(t, `
+#include <sdkhooks>
+public void OnEntityCreated(int entity, const char[] classname)
+{
+	SDKHook(entity, SDKHook_OnTakeDamage, OnFirst);
+	SDKHook(entity, SDKHook_OnTakeDamage, OnSecond);
+	SDKUnhook(entity, SDKHook_OnTakeDamage, OnFirst);
+	SDKHooks_TakeDamage(entity, 0, 0, 5.0, DMG_BURN, _, _, _, false);
+	SDKHooks_TakeDamage(entity, 0, 0, 6.0);
+}
+public Action OnFirst(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
+{
+	PrintToServer("first");
+	return Plugin_Continue;
+}
+public Action OnSecond(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
+{
+	PrintToServer("second %.0f %d", damage, damagetype);
+	return Plugin_Continue;
+}
+`)
+
+	if _, err := s.CreateEntity("obj_sentrygun"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"second 5 8"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }

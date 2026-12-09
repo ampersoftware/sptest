@@ -248,3 +248,236 @@ func TestServer_CloseHandleKillsTimersAndKeepsConVars(t *testing.T) {
 		t.Error("convar handle closed, want it kept")
 	}
 }
+
+func TestServer_ConnectClientRunsTheConnectionForwardsInOrder(t *testing.T) {
+	s := loadServer(t, `
+public bool OnClientConnect(int client, char[] rejectmsg, int maxlen) { PrintToServer("connect %d", client); return true; }
+public void OnClientConnected(int client) { PrintToServer("connected %d", client); }
+public void OnClientAuthorized(int client, const char[] auth) { PrintToServer("authorized %s", auth); }
+public void OnClientPutInServer(int client) { PrintToServer("put in server %d", IsClientInGame(client)); }
+public void OnClientPostAdminCheck(int client) { PrintToServer("post admin check"); }
+`)
+
+	human, err := s.ConnectClient("Alice", ClientHuman, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot, err := s.ConnectClient("Bot", ClientBot, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"connect 1", "connected 1", "authorized [U:1:42]", "put in server 1", "post admin check",
+		"connect 2", "connected 2", "put in server 1", "authorized BOT", "post admin check",
+	}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if human != 1 || bot != 2 || s.ClientUserID(1) != 2 || s.ClientUserID(2) != 3 || s.EntityClassname(1) != "player" {
+		t.Errorf("clients %d, %d with userids %d, %d", human, bot, s.ClientUserID(1), s.ClientUserID(2))
+	}
+}
+
+func TestServer_ConnectClientReturnsTheRejectionOfOnClientConnect(t *testing.T) {
+	s := loadServer(t, `
+public bool OnClientConnect(int client, char[] rejectmsg, int maxlen)
+{
+	strcopy(rejectmsg, maxlen, "server is full");
+	return false;
+}
+`)
+
+	_, err := s.ConnectClient("Alice", ClientHuman, 0)
+
+	if !errors.Is(err, ErrClientRejected) || !strings.Contains(err.Error(), "server is full") {
+		t.Errorf("ConnectClient() = %v, want ErrClientRejected with the message", err)
+	}
+	if s.IsClientInGame(1) {
+		t.Error("rejected client is in game")
+	}
+}
+
+func TestServer_DisconnectClientFreesTheSlot(t *testing.T) {
+	s := loadServer(t, `
+public void OnClientDisconnect(int client) { PrintToServer("disconnect %d", IsClientInGame(client)); }
+public void OnClientDisconnect_Post(int client) { PrintToServer("post %d", IsClientConnected(client)); }
+`)
+	if _, err := s.ConnectClient("Alice", ClientHuman, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.DisconnectClient(1); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"disconnect 1", "post 0"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if s.IsValidEntity(1) || s.ClientName(1) != "" {
+		t.Error("the player entity or the client outlived the disconnect")
+	}
+	if err := s.DisconnectClient(1); !errors.Is(err, ErrNoClient) {
+		t.Errorf("DisconnectClient() again = %v, want ErrNoClient", err)
+	}
+}
+
+func TestServer_DamageEntityRunsTheDamageHooks(t *testing.T) {
+	s := loadServer(t, `
+#include <sdkhooks>
+public void OnEntityCreated(int entity, const char[] classname)
+{
+	if (StrEqual(classname, "obj_attachment_sapper"))
+	{
+		SDKHook(entity, SDKHook_OnTakeDamage, OnTakeDamage);
+		SDKHook(entity, SDKHook_OnTakeDamagePost, OnTakeDamagePost);
+	}
+	else if (StrEqual(classname, "obj_sentrygun"))
+	{
+		SDKHook(entity, SDKHook_OnTakeDamage, OnBlock);
+	}
+}
+public Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
+{
+	damage = 9999.0;
+	return Plugin_Changed;
+}
+public void OnTakeDamagePost(int victim, int attacker, int inflictor, float damage, int damagetype)
+{
+	PrintToServer("post %d %.0f", attacker, damage);
+}
+public Action OnBlock(int victim, int &attacker, int &inflictor, float &damage, int &damagetype) { return Plugin_Handled; }
+`)
+	sapper, err := s.CreateEntity("obj_attachment_sapper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentry, err := s.CreateEntity("obj_sentrygun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prop, err := s.CreateEntity("prop_physics")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		victim int
+		want   float32
+	}{{sapper, 9999}, {sentry, 0}, {prop, 10}} {
+		if got, damageErr := s.DamageEntity(tc.victim, 0, 10, 0); damageErr != nil || got != tc.want {
+			t.Errorf("DamageEntity(%s) = %v, %v, want %v", s.EntityClassname(tc.victim), got, damageErr, tc.want)
+		}
+	}
+	if got, want := s.Output(), []string{"post 0 9999"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if _, err = s.DamageEntity(2000, 0, 1, 0); !errors.Is(err, ErrNoEntity) {
+		t.Errorf("DamageEntity(invalid) = %v, want ErrNoEntity", err)
+	}
+}
+
+func TestServer_EntityInputsReturnsTheInputsInOrder(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+public void OnEntityCreated(int entity, const char[] classname)
+{
+	SetVariantInt(42);
+	AcceptEntityInput(entity, "SetTime");
+	AcceptEntityInput(entity, "Pause");
+}
+`)
+	index, err := s.CreateEntity("team_round_timer")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []EntityInput{{Name: "SetTime", Value: "42"}, {Name: "Pause"}}
+	if got := s.EntityInputs(index); !slices.Equal(got, want) {
+		t.Errorf("EntityInputs() = %+v, want %+v", got, want)
+	}
+}
+
+func TestServer_SetGameRootChangesWhereFilesAreRead(t *testing.T) {
+	s := loadServer(t, ``)
+	root := t.TempDir()
+
+	s.SetGameRoot(root)
+
+	if got := s.GameRoot(); got != root {
+		t.Errorf("GameRoot() = %q, want %q", got, root)
+	}
+}
+
+func TestServer_SetSeedMakesRandomNumbersRepeatable(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { PrintToServer("%d", GetRandomInt(0, 1000000)); }
+public void OnMapStart() { PrintToServer("%d", GetRandomInt(0, 1000000)); }
+`)
+
+	s.SetSeed(9)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	s.SetSeed(9)
+	if err := s.StartMap("ctf_2fort"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := s.Output(); len(got) != 2 || got[0] != got[1] {
+		t.Errorf("Output() = %q, want the same number twice", got)
+	}
+	if got := s.Seed(); got != 9 {
+		t.Errorf("Seed() = %d, want 9", got)
+	}
+}
+
+func TestServer_ForcedRandomValuesComeOutOfTheNextCalls(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	int first = GetRandomInt(1, 10);
+	float second = GetRandomFloat(0.0, 1.0);
+	PrintToServer("%d %.2f %d", first, second, GetRandomInt(5, 5));
+}
+public void OnMapStart() { GetRandomInt(1, 10); }
+`)
+
+	s.ForceRandomInt(7)
+	s.ForceRandomFloat(0.25)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	s.ForceRandomInt(11)
+
+	if got, want := s.Output(), []string{"7 0.25 5"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if err := s.StartMap("ctf_2fort"); err == nil || !strings.Contains(err.Error(), "outside the bounds") {
+		t.Errorf("StartMap() = %v, want an out-of-bounds forced value error", err)
+	}
+}
+
+func TestServer_StoreMemoryIsWhatLoadMemoryReads(t *testing.T) {
+	s := loadServer(t, ``)
+
+	s.StoreMemory(0x5000, -2, 2)
+
+	if got := s.LoadMemory(0x5000, 2); got != 0xfffe {
+		t.Errorf("LoadMemory() = %#x, want 0xfffe", got)
+	}
+	if got := s.EntityAddress(1) - s.EntityAddress(0); got != int32(entityAddressStride) {
+		t.Errorf("entity addresses %#x apart, want %#x", got, entityAddressStride)
+	}
+}
+
+func TestServer_LibraryExistsReportsWhatAddLibraryAdded(t *testing.T) {
+	s := loadServer(t, ``)
+
+	s.AddLibrary("tf_econ_data")
+
+	if !s.LibraryExists("tf_econ_data") || s.LibraryExists("tf2attributes") {
+		t.Errorf("LibraryExists() = %v, %v, want true for the added library only",
+			s.LibraryExists("tf_econ_data"), s.LibraryExists("tf2attributes"))
+	}
+}

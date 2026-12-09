@@ -74,3 +74,40 @@ public void OnPluginStart() { new GameData("missing"); }
 		t.Errorf("Start() = %v, want the missing gamedata error", err)
 	}
 }
+
+func TestGameDataNatives_SDKCallIsRecordedWithItsArguments(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "gamedata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gamedata := `"Games" { "tf" { "Signatures" { "CTFBot::BecomeEngiBot" { "linux" "@sym" } } } }`
+	if err := os.WriteFile(filepath.Join(root, "gamedata", "test.txt"), []byte(gamedata), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := loadServer(t, `
+#include <sdktools>
+public void OnPluginStart()
+{
+	StartPrepSDKCall(SDKCall_Player);
+	PrepSDKCall_SetFromConf(new GameData("test"), SDKConf_Signature, "CTFBot::BecomeEngiBot");
+	PrepSDKCall_AddParameter(SDKType_String, SDKPass_Pointer);
+	PrepSDKCall_AddParameter(SDKType_Float, SDKPass_Plain);
+	PrepSDKCall_AddParameter(SDKType_Vector, SDKPass_ByRef);
+	PrepSDKCall_SetReturnInfo(SDKType_CBaseEntity, SDKPass_Pointer);
+	Handle call = EndPrepSDKCall();
+	float origin[3] = {1.0, 2.0, 3.0};
+	PrintToServer("%d", SDKCall(call, 4, "engineer", 0.5, origin));
+}
+`, WithGameRoot(root))
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"-1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got, want := s.Calls(), []string{`SDKCall("CTFBot::BecomeEngiBot", 4, "engineer", 0.5, {1, 2, 3})`}; !slices.Equal(got, want) {
+		t.Errorf("Calls() = %q, want %q", got, want)
+	}
+}

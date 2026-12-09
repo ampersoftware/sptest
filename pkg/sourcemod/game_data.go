@@ -82,3 +82,30 @@ func (g *gameData) resolvesFunction(name string, needSignature bool) bool {
 	}
 	return false
 }
+
+// signature returns what DHooks reads from a Functions entry: how the this
+// pointer is passed ("ignore" when unset), the return type ("void" when
+// unset) and the argument types in order.
+func (g *gameData) signature(name string) (thisType, returnType string, argTypes []string) {
+	thisType, returnType = "ignore", "void"
+	entry := g.entry("Functions", name)
+	if entry == nil {
+		return thisType, returnType, nil
+	}
+	if this := entry.Child("this"); this != nil {
+		thisType = strings.ToLower(this.Value)
+	}
+	if ret := entry.Child("return"); ret != nil {
+		returnType = strings.ToLower(ret.Value)
+	}
+	if arguments := entry.Child("arguments"); arguments != nil {
+		for _, argument := range arguments.Children {
+			argType := "int"
+			if typ := argument.Child("type"); typ != nil {
+				argType = strings.ToLower(typ.Value)
+			}
+			argTypes = append(argTypes, argType)
+		}
+	}
+	return thisType, returnType, argTypes
+}

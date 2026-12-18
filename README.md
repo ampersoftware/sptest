@@ -157,15 +157,26 @@ public void Test_MovesBotsToRed()
 }
 ```
 
-| The game                                                               | What the plugin did                                                                      |
-|------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| `SPTest_RunCommand(client, command, ...)` (0 is the server console)    | `SPTest_AssertEntityInput(entity, input, value = "")`                                    |
-| `SPTest_DamageEntity(victim, attacker, damage)` runs `OnTakeDamage`    | `SPTest_AssertCalled(text)` / `SPTest_AssertNotCalled(text)` / `SPTest_CountCalls(text)` |
-| `SPTest_CallDetour(name, returnValue, this, ...)` runs a DHooks detour | `SPTest_AssertNativeCalled(name, times)` (see below)                                     |
-| `SPTest_DefineItem(itemdef, slot)` for `EquipPlayerWeapon`             |                                                                                          |
-| `SPTest_ForceRandomInt(value)` / `SPTest_ForceRandomFloat(value)`      |                                                                                          |
-| `SPTest_SetGameRoot(path)` in `BeforePluginStart`                      |                                                                                          |
-| `SPTest_SetEntityNetClass(entity, netClass)` for `GetEntityNetClass`   |                                                                                          |
+These make the game do something to the plugin:
+
+| Function                                                          | What it does                                                                                           |
+|-------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| `SPTest_RunCommand(client, command, ...)`                         | Runs a console command as the client (0 is the server console)                                         |
+| `SPTest_DamageEntity(victim, attacker, damage)`                   | Deals damage through the plugin's `OnTakeDamage` hooks and returns what was dealt                      |
+| `SPTest_CallDetour(name, returnValue, this, ...)`                 | Runs the plugin's DHooks detour callbacks as if the game called the function                           |
+| `SPTest_DefineItem(itemdef, slot)`                                | Adds an item to the schema, so `EquipPlayerWeapon` knows which slot it goes in                         |
+| `SPTest_ForceRandomInt(value)` / `SPTest_ForceRandomFloat(value)` | Makes the next `GetRandomInt` / `GetRandomFloat` call return `value`                                   |
+| `SPTest_SetGameRoot(path)`                                        | Points the server at another directory for `gamedata/` and `configs/` (call it in `BeforePluginStart`) |
+| `SPTest_SetEntityNetClass(entity, netClass)`                      | Sets the server class `GetEntityNetClass` returns                                                      |
+
+These check what the plugin did to the game:
+
+| Function                                                     | What it checks                                                            |
+|--------------------------------------------------------------|---------------------------------------------------------------------------|
+| `SPTest_AssertEntityInput(entity, input, value = "")`        | The plugin sent the entity that input (with that variant value, if given) |
+| `SPTest_AssertCalled(text)` / `SPTest_AssertNotCalled(text)` | Some recorded call contains `text` / none does                            |
+| `SPTest_CountCalls(text)`                                    | Returns how many recorded calls contain `text`, for your own assertion    |
+| `SPTest_AssertNativeCalled(name, times = -1)`                | A mocked, stubbed or spied-on native was called `times` times (see below) |
 
 Natives whose effect lives outside the fake server (`SDKCall`, `ClientCommand`, `ChangeClientTeam`, `KickClient`,
 `EquipPlayerWeapon`, `TF2_RespawnPlayer`) are recorded as text such as `TF2_RespawnPlayer(3)`, which

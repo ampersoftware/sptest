@@ -42,6 +42,41 @@ directory (`SPTEST_CACHE` overrides where). Fetch them ahead of time, for exampl
 sptest fetch 1.12
 ```
 
+### GitHub Actions
+
+To run a repository's SourcePawn tests on every push and pull request, call sptest's reusable workflow:
+
+```yaml
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  tests:
+    uses: ampersoftware/sptest/.github/workflows/sptest.yml@main
+    with:
+      paths: tests/...
+```
+
+It installs sptest, caches the SourceMod toolchain and runs `sptest test`. Every input is optional:
+
+| Input               | Default         | Description                                                                         |
+|---------------------|-----------------|-------------------------------------------------------------------------------------|
+| `paths`             | `...`           | Test files, directories, globs or `dir/...` to run, separated by spaces.            |
+| `working-directory` | `.`             | Directory to run sptest in.                                                         |
+| `version`           | `latest`        | sptest version to install: a tag, branch or commit.                                 |
+| `sourcemod`         |                 | SourceMod version to compile with. Empty uses `sptest.json`, else 1.12.             |
+| `includes`          |                 | URLs of third-party `.inc` files to download onto the include path, one per line.   |
+| `game-root`         |                 | Directory standing in for `addons/sourcemod` (`gamedata/`, `configs/`).             |
+| `filter`            |                 | Only run tests whose name contains this text.                                       |
+| `coverage`          | `false`         | Show coverage and upload it as an LCOV artifact named `sptest-coverage`.            |
+| `runs-on`           | `ubuntu-latest` | Runner to use. `windows-latest` works too; SourceMod 1.12 has no macOS build.       |
+| `go-version`        | `stable`        | Go version used to install sptest.                                                  |
+| `submodules`        | `false`         | Check out submodules too: `true`, `false` or `recursive`.                           |
+
 ## Changelog
 
 Each release's changes are listed on the [releases page](https://github.com/ampersoftware/sptest/releases) and

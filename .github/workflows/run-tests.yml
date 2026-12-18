@@ -82,8 +82,7 @@ jobs:
             os: ubuntu-latest
           - name: Windows
             os: windows-latest
-          - name: macOS
-            os: macos-latest
+          # No macOS: SourceMod 1.12 publishes no mac build, so there is no spcomp to fetch.
 
     name: Tests (${{ matrix.platform.name }}, Go ${{ matrix.go }})
     steps:

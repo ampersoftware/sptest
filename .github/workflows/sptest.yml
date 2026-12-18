@@ -1,0 +1,134 @@
+# A reusable workflow that runs a repository's SourcePawn tests with sptest. Call it from another repository:
+#
+#   jobs:
+#     tests:
+#       uses: ampersoftware/sptest/.github/workflows/sptest.yml@main
+#       with:
+#         paths: tests/...
+#
+# Every input is optional; see the README for the full list.
+name: sptest
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: Test files, directories, globs or dir/... to run, separated by spaces (relative to working-directory).
+        type: string
+        default: '...'
+      working-directory:
+        description: Directory to run sptest in, relative to the repository root.
+        type: string
+        default: '.'
+      version:
+        description: sptest version to install (a tag, branch, commit or latest).
+        type: string
+        default: latest
+      sourcemod:
+        description: SourceMod version to compile with. Empty uses sptest.json, else sptest's default.
+        type: string
+        default: ''
+      includes:
+        description: URLs of third-party .inc files to download onto the include path, one per line.
+        type: string
+        default: ''
+      game-root:
+        description: Directory standing in for addons/sourcemod (gamedata/, configs/), relative to working-directory.
+        type: string
+        default: ''
+      filter:
+        description: Only run tests whose name contains this text.
+        type: string
+        default: ''
+      coverage:
+        description: Show coverage and upload it as an LCOV artifact named sptest-coverage.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner to use (ubuntu-latest or windows-latest; SourceMod 1.12 has no macOS build).
+        type: string
+        default: ubuntu-latest
+      go-version:
+        description: Go version used to install sptest.
+        type: string
+        default: stable
+      submodules:
+        description: Check out submodules too (true, false or recursive).
+        type: string
+        default: 'false'
+
+permissions:
+  contents: read
+
+jobs:
+  sptest:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+
+    name: sptest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: ${{ inputs.submodules }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache: false
+
+      - name: Install sptest
+        shell: bash
+        env:
+          SPTEST_VERSION: ${{ inputs.version }}
+        run: |
+          go install "github.com/ampersoftware/sptest/cmd/sptest@${SPTEST_VERSION}"
+          sptest --version
+
+      # sptest downloads spcomp, SourceMod's includes and any third-party includes on first use.
+      - name: Point the sptest cache at the runner
+        shell: bash
+        run: echo "SPTEST_CACHE=${{ runner.temp }}/sptest-cache" >> "$GITHUB_ENV"
+
+      - name: Cache the SourceMod toolchain
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/sptest-cache
+          key: sptest-${{ runner.os }}-${{ inputs.sourcemod }}-${{ hashFiles(format('{0}/**/sptest.json', inputs.working-directory)) }}
+          restore-keys: |
+            sptest-${{ runner.os }}-${{ inputs.sourcemod }}-
+
+      - name: Run tests
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          PATHS: ${{ inputs.paths }}
+          SOURCEMOD: ${{ inputs.sourcemod }}
+          INCLUDES: ${{ inputs.includes }}
+          GAME_ROOT: ${{ inputs.game-root }}
+          FILTER: ${{ inputs.filter }}
+          COVERAGE: ${{ inputs.coverage }}
+        run: |
+          set -euo pipefail
+
+          args=()
+          [ -n "$SOURCEMOD" ] && args+=(--sm "$SOURCEMOD")
+          [ -n "$GAME_ROOT" ] && args+=(--game-root "$GAME_ROOT")
+          [ -n "$FILTER" ] && args+=(--filter "$FILTER")
+          [ "$COVERAGE" = "true" ] && args+=(--coverage-profile "$RUNNER_TEMP/sptest-coverage.lcov")
+          while IFS= read -r include; do
+            include="$(echo "$include" | xargs)"
+            [ -n "$include" ] && args+=(--include "$include")
+          done <<< "$INCLUDES"
+
+          read -ra paths <<< "$PATHS"
+          sptest test "${args[@]}" "${paths[@]}"
+
+      - name: Upload coverage
+        if: ${{ inputs.coverage && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: sptest-coverage
+          path: ${{ runner.temp }}/sptest-coverage.lcov
+          if-no-files-found: ignore

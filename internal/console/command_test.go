@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
 )
 
 func TestCommand_RunsTheHandlerWithArgumentsAndFlags(t *testing.T) {
@@ -109,5 +111,15 @@ func TestCommand_SetComponentsReplacesTheComponents(t *testing.T) {
 	}
 	if _, err := call(t, cmd); err != nil || cmd.Context() == nil {
 		t.Errorf("Call() = %v, Context() = %v", err, cmd.Context())
+	}
+}
+
+func TestCommand_ColorSchemeUsesSourceModColors(t *testing.T) {
+	cmd := newCommand(newComponents(nil), nil)
+
+	scheme := cmd.colorScheme(lipgloss.LightDark(true))
+
+	if scheme.Title != sourceModYellow || scheme.Command != sourceModYellow || scheme.Flag != sourceModSky || scheme.Program != sourceModSky {
+		t.Errorf("colorScheme() = %+v, want SourceMod yellow titles and commands, blue program and flags", scheme)
 	}
 }

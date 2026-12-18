@@ -18,7 +18,7 @@ gofmt -l -s cmd internal pkg                          # must print nothing; fix 
 go vet ./...
 go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./...   # must print nothing
 go run ./cmd/sptest test path/to/plugin_test.sp     # run SourcePawn tests
-go run ./cmd/sptest fetch 1.12                        # fetch the toolchain into the cache
+go run ./cmd/sptest use 1.12                        # fetch the toolchain into the cache
 ```
 
 The VS Code extension in `editors/vscode` (TypeScript, run from that directory):

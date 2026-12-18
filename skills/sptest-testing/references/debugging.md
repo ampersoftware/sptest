@@ -41,7 +41,7 @@
 | `no tests found in ... (declare public void Test_Name())` | No public `Test_` functions (forgot `public`?). | Declare them `public void Test_...()`. |
 | `... is not a test file: test file names end in _test.sp` | Wrong file name. | Rename. |
 | `sptest: invalid config file` | Bad JSON in `sptest.json`. | Fix it. |
-| Download/network errors on first run | Toolchain not cached. | Need network once, or `sptest fetch 1.12`; `SPTEST_CACHE` relocates the cache. |
+| Download/network errors on first run | Toolchain not cached. | Need network once, or `sptest use 1.12`; `SPTEST_CACHE` relocates the cache. |
 
 ## Techniques
 

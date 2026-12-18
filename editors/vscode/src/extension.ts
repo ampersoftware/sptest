@@ -43,8 +43,9 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 export function deactivate(): void {}
 
 /**
- * Runs `sptest include` in a workspace folder, so that the SourcePawn
- * language extension can resolve #include <sptest>.
+ * Runs `sptest includes` in a workspace folder, so that the SourcePawn
+ * language extension can resolve #include <sptest> and the fakes the
+ * workspace's plugins include.
  */
 async function writeInclude(): Promise<void> {
     const folder =
@@ -62,11 +63,16 @@ async function writeInclude(): Promise<void> {
         return;
     }
     const binary = vscode.workspace.getConfiguration('sptest', folder.uri).get<string>('path') || 'sptest';
-    execFile(binary, ['include', dir], { cwd: folder.uri.fsPath, windowsHide: true }, (err, _stdout, stderr) => {
-        if (err !== null) {
-            void vscode.window.showErrorMessage(`sptest include failed: ${stderr.trim() || err.message}`);
-            return;
-        }
-        void vscode.window.showInformationMessage(`Wrote sptest.inc into ${dir}.`);
-    });
+    execFile(
+        binary,
+        ['includes', '--dir', dir],
+        { cwd: folder.uri.fsPath, windowsHide: true },
+        (err, _stdout, stderr) => {
+            if (err !== null) {
+                void vscode.window.showErrorMessage(`sptest includes failed: ${stderr.trim() || err.message}`);
+                return;
+            }
+            void vscode.window.showInformationMessage(`Wrote sptest.inc into ${dir}.`);
+        },
+    );
 }

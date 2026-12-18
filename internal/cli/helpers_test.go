@@ -15,7 +15,7 @@ func TestNewApplication_RegistersEveryCommand(t *testing.T) {
 		t.Fatalf("Call(--help) = %v", err)
 	}
 
-	for _, want := range []string{"test", "fetch", "include"} {
+	for _, want := range []string{"test", "use", "includes"} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("help = %q, want %q listed", output.String(), want)
 		}

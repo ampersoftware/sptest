@@ -18,15 +18,15 @@ server and plugin.
 
 | Native | What it does |
 | --- | --- |
-| `void GameConVar(const char[] name, const char[] value)` | Registers a convar the game defines so `FindConVar` finds it. Call from `BeforePluginStart`. |
-| `void SetConVar(const char[] name, const char[] value)` | Sets a convar, running the plugin's change hooks. |
-| `int CreateEntity(const char[] classname)` | Spawns an entity like the map would, firing `OnEntityCreated`. Returns its index. |
-| `void Wait(int frames = 1)` | Runs frames: timers fire, `OnGameFrame` runs, removed entities disappear at the end of each frame. |
-| `void Advance(float seconds)` | Runs frames until that much game time passed, firing due timers. |
-| `void StartMap(const char[] map)` | Changes map: kills `TIMER_FLAG_NO_MAPCHANGE` timers, then runs `OnMapStart`, `OnAutoConfigsBuffered`, `OnConfigsExecuted`. |
-| `void SetGameRoot(const char[] path)` | Points the server at another `addons/sourcemod` stand-in, relative to the current one. Call from `BeforePluginStart` (e.g. a missing dir to test "no config"). |
-| `void ForceRandomInt(int value)` | Next `GetRandomInt` returns `value` (must be within that call's bounds). Queues. |
-| `void ForceRandomFloat(float value)` | Same for `GetRandomFloat`. |
+| `void SPTest_GameConVar(const char[] name, const char[] value)` | Registers a convar the game defines so `FindConVar` finds it. Call from `BeforePluginStart`. |
+| `void SPTest_SetConVar(const char[] name, const char[] value)` | Sets a convar, running the plugin's change hooks. |
+| `int SPTest_CreateEntity(const char[] classname)` | Spawns an entity like the map would, firing `OnEntityCreated`. Returns its index. |
+| `void SPTest_Wait(int frames = 1)` | Runs frames: timers fire, `OnGameFrame` runs, removed entities disappear at the end of each frame. |
+| `void SPTest_Advance(float seconds)` | Runs frames until that much game time passed, firing due timers. |
+| `void SPTest_StartMap(const char[] map)` | Changes map: kills `TIMER_FLAG_NO_MAPCHANGE` timers, then runs `OnMapStart`, `OnAutoConfigsBuffered`, `OnConfigsExecuted`. |
+| `void SPTest_SetGameRoot(const char[] path)` | Points the server at another `addons/sourcemod` stand-in, relative to the current one. Call from `BeforePluginStart` (e.g. a missing dir to test "no config"). |
+| `void SPTest_ForceRandomInt(int value)` | Next `GetRandomInt` returns `value` (must be within that call's bounds). Queues. |
+| `void SPTest_ForceRandomFloat(float value)` | Same for `GetRandomFloat`. |
 
 Events use SourceMod's own API; hooks run immediately:
 
@@ -45,17 +45,17 @@ enum ClientKind { ClientKind_Human, ClientKind_Bot, ClientKind_SourceTV, ClientK
 
 | Native | What it does |
 | --- | --- |
-| `int ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)` | Connects to the lowest free slot (MaxClients is 33): `OnClientConnect`, `OnClientConnected`, `OnClientPutInServer`, `OnClientAuthorized`, `OnClientPostAdminCheck`. Joins with no team, no class, dead. Humans with `accountId` 0 get one derived from their userid; fake clients have none. Fails if `OnClientConnect` rejects. |
-| `void DisconnectClient(int client)` | Runs `OnClientDisconnect` and `OnClientDisconnect_Post`. |
-| `void RunCommand(int client, const char[] command, any ...)` | Runs a console command line as `client` (0 = server console): `OnClientCommand`, command listeners, then the registered command. Replies end up in the output. |
+| `int SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)` | Connects to the lowest free slot (MaxClients is 33): `OnClientConnect`, `OnClientConnected`, `OnClientPutInServer`, `OnClientAuthorized`, `OnClientPostAdminCheck`. Joins with no team, no class, dead. Humans with `accountId` 0 get one derived from their userid; fake clients have none. Fails if `OnClientConnect` rejects. |
+| `void SPTest_DisconnectClient(int client)` | Runs `OnClientDisconnect` and `OnClientDisconnect_Post`. |
+| `void SPTest_RunCommand(int client, const char[] command, any ...)` | Runs a console command line as `client` (0 = server console): `OnClientCommand`, command listeners, then the registered command. Replies end up in the output. |
 
 ## The game
 
 | Native | What it does |
 | --- | --- |
-| `float DamageEntity(int victim, int attacker, float damage, int damageType = 0)` | Runs the victim's `SDKHook_OnTakeDamage` hooks (which may change/block it) and post hooks. Returns damage dealt, `0.0` if blocked. |
-| `int CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...)` | Runs the plugin's DHooks detour callbacks for gamedata function `name` as if the game called it. `thisPtr` is an entity index or address, as gamedata says; then the arguments (`float[3]` for a vector, a string for a string, a value otherwise). Returns the pre callback's `MRESReturn` (0 without one); `returnValue` gets the return the callbacks set. Fails if the plugin hasn't detoured `name` or the argument count is wrong. |
-| `void DefineItem(int itemDefIndex, int slot)` | Adds an item to the schema: `EquipPlayerWeapon` puts a weapon with that `m_iItemDefinitionIndex` in `slot`. |
+| `float SPTest_DamageEntity(int victim, int attacker, float damage, int damageType = 0)` | Runs the victim's `SDKHook_OnTakeDamage` hooks (which may change/block it) and post hooks. Returns damage dealt, `0.0` if blocked. |
+| `int SPTest_CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...)` | Runs the plugin's DHooks detour callbacks for gamedata function `name` as if the game called it. `thisPtr` is an entity index or address, as gamedata says; then the arguments (`float[3]` for a vector, a string for a string, a value otherwise). Returns the pre callback's `MRESReturn` (0 without one); `returnValue` gets the return the callbacks set. Fails if the plugin hasn't detoured `name` or the argument count is wrong. |
+| `void SPTest_DefineItem(int itemDefIndex, int slot)` | Adds an item to the schema: `EquipPlayerWeapon` puts a weapon with that `m_iItemDefinitionIndex` in `slot`. |
 
 Game memory: each entity has a block at `GetEntityAddress(entity)` that reads zero until stored to. Set up what a detour
 or `LoadFromAddress` reads with `StoreToAddress(GetEntityAddress(e) + view_as<Address>(offset), value, NumberType_Int32)`.
@@ -64,38 +64,38 @@ or `LoadFromAddress` reads with `StoreToAddress(GetEntityAddress(e) + view_as<Ad
 
 | Native | Failure message |
 | --- | --- |
-| `void Assert(bool condition, const char[] message = "", any ...)` | `expected the condition to be true` (or your message) |
-| `void AssertEquals(any expected, any actual, const char[] message = "", any ...)` | `expected 1, got 0` — raw cell compare |
-| `void AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any ...)` | `expected 1.5, got 2` |
-| `void AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any ...)` | `expected "a", got "b"` |
-| `void AssertEntityExists(const char[] classname)` | `expected an entity "x" to exist, found none` |
-| `void AssertEntityDoesntExist(const char[] classname)` | `expected no entity "x", found 2 (indexes [34 35])` |
-| `void AssertEntityCount(const char[] classname, int count)` | `expected 3 entities "x", found 1` |
-| `void AssertConVar(const char[] name, const char[] value)` | `expected convar "x" to be "1", got "0"` / `...but it does not exist` |
-| `void AssertOutputContains(const char[] text)` | `expected output containing "x", got [every output line]` |
-| `void AssertFailState(const char[] text = "")` | `expected the plugin to call SetFailState, but it did not` / `expected the plugin to fail with "x", got "y"` |
-| `void AssertEntityInput(int entity, const char[] input, const char[] value = "")` | `expected entity 34 to receive input SetTime(42), got [...]` — `value` is the `SetVariant*` value before `AcceptEntityInput`; `""` matches any |
-| `void AssertCalled(const char[] text)` | `expected a call containing "x", got [every recorded call]` |
-| `void AssertNotCalled(const char[] text)` | `expected no call containing "x", got [matches]` |
-| `int CountCalls(const char[] text)` | (returns how many recorded calls contain `text`) |
-| `void Fail(const char[] message, any ...)` | your message |
-| `void ExpectNoErrors()` | — counts as an assertion; states the test only checks nothing throws |
-| `void Warn(const char[] message, any ...)` | — passes with a warning shown after the run |
-| `void Skip(const char[] reason, any ...)` | — ends the test as skipped, showing the reason |
+| `void SPTest_Assert(bool condition, const char[] message = "", any ...)` | `expected the condition to be true` (or your message) |
+| `void SPTest_AssertEquals(any expected, any actual, const char[] message = "", any ...)` | `expected 1, got 0` — raw cell compare |
+| `void SPTest_AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any ...)` | `expected 1.5, got 2` |
+| `void SPTest_AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any ...)` | `expected "a", got "b"` |
+| `void SPTest_AssertEntityExists(const char[] classname)` | `expected an entity "x" to exist, found none` |
+| `void SPTest_AssertEntityDoesntExist(const char[] classname)` | `expected no entity "x", found 2 (indexes [34 35])` |
+| `void SPTest_AssertEntityCount(const char[] classname, int count)` | `expected 3 entities "x", found 1` |
+| `void SPTest_AssertConVar(const char[] name, const char[] value)` | `expected convar "x" to be "1", got "0"` / `...but it does not exist` |
+| `void SPTest_AssertOutputContains(const char[] text)` | `expected output containing "x", got [every output line]` |
+| `void SPTest_AssertFailState(const char[] text = "")` | `expected the plugin to call SetFailState, but it did not` / `expected the plugin to fail with "x", got "y"` |
+| `void SPTest_AssertEntityInput(int entity, const char[] input, const char[] value = "")` | `expected entity 34 to receive input SetTime(42), got [...]` — `value` is the `SetVariant*` value before `AcceptEntityInput`; `""` matches any |
+| `void SPTest_AssertCalled(const char[] text)` | `expected a call containing "x", got [every recorded call]` |
+| `void SPTest_AssertNotCalled(const char[] text)` | `expected no call containing "x", got [matches]` |
+| `int SPTest_CountCalls(const char[] text)` | (returns how many recorded calls contain `text`) |
+| `void SPTest_Fail(const char[] message, any ...)` | your message |
+| `void SPTest_ExpectNoErrors()` | — counts as an assertion; states the test only checks nothing throws |
+| `void SPTest_Warn(const char[] message, any ...)` | — passes with a warning shown after the run |
+| `void SPTest_Skip(const char[] reason, any ...)` | — ends the test as skipped, showing the reason |
 
-The message argument of `Assert*` is prepended to the failure for context:
-`AssertEquals(3, g_Kills[client], "kills of client %d", client)`.
+The message argument of `SPTest_Assert*` is prepended to the failure for context:
+`SPTest_AssertEquals(3, g_Kills[client], "kills of client %d", client)`.
 
-`AssertFailState` also marks the fail state as expected, so a plugin that fails in `OnPluginStart` can be tested:
+`SPTest_AssertFailState` also marks the fail state as expected, so a plugin that fails in `OnPluginStart` can be tested:
 
 ```sourcepawn
-public void BeforePluginStart() { SetGameRoot("missing"); }
-public void Test_FailsWithoutItsConfig() { AssertFailState("could not read configs/myplugin.cfg"); }
+public void BeforePluginStart() { SPTest_SetGameRoot("missing"); }
+public void Test_FailsWithoutItsConfig() { SPTest_AssertFailState("could not read configs/myplugin.cfg"); }
 ```
 
 ## Output and recorded calls
 
-Output lines (`AssertOutputContains`):
+Output lines (`SPTest_AssertOutputContains`):
 
 | Source | Line |
 | --- | --- |
@@ -104,9 +104,9 @@ Output lines (`AssertOutputContains`):
 | `LogError` | `L [ERROR] text` |
 | `PrintToChat` / `PrintHintText` / `PrintCenterText` / `PrintToConsole`, `ReplyToCommand` to a client | `[chat #1] text`, `[hint #1] text`, `[center #1] text`, `[console #1] text` |
 
-Recorded calls (`AssertCalled`, `AssertNotCalled`, `CountCalls`) are rendered as `Name(arg, arg)`: strings quoted,
+Recorded calls (`SPTest_AssertCalled`, `SPTest_AssertNotCalled`, `SPTest_CountCalls`) are rendered as `Name(arg, arg)`: strings quoted,
 floats `%g`, others as numbers, e.g. `ChangeClientTeam(1, 2)`, `ClientCommand(1, "say hi")`, `TF2_RespawnPlayer(3)`,
-`SDKCall(...)`. Matching is substring, so `AssertCalled("TF2_RespawnPlayer(")` matches any client.
+`SDKCall(...)`. Matching is substring, so `SPTest_AssertCalled("TF2_RespawnPlayer(")` matches any client.
 
 ## Test doubles
 
@@ -114,14 +114,14 @@ See [test-doubles.md](test-doubles.md).
 
 | Native | What it does |
 | --- | --- |
-| `void MockNative(const char[] name, Function fake)` | The native runs `fake` (declared with the native's signature) instead. Counts calls. |
-| `bool MockNativeIfUsed(const char[] name, Function fake)` | Mocks only if the plugin uses the native; returns whether it did. For whole-extension fakes. |
-| `void StubNative(const char[] name, any value = 0)` | The native does nothing but return `value`. Counts calls. |
-| `void SpyNative(const char[] name)` | Counts calls; the native keeps its behaviour (must be implemented). |
-| `int NativeCalls(const char[] name)` | Calls since it was mocked/stubbed/spied. |
-| `void AssertNativeCalled(const char[] name, int times = -1)` | Exactly `times`, or at least once with -1. |
-| `void AssertNativeNotCalled(const char[] name)` | |
-| `void AddLibrary(const char[] name)` | Registers a library so `LibraryExists(name)` is true (case-sensitive). |
+| `void SPTest_MockNative(const char[] name, Function fake)` | The native runs `fake` (declared with the native's signature) instead. Counts calls. |
+| `bool SPTest_MockNativeIfUsed(const char[] name, Function fake)` | Mocks only if the plugin uses the native; returns whether it did. For whole-extension fakes. |
+| `void SPTest_StubNative(const char[] name, any value = 0)` | The native does nothing but return `value`. Counts calls. |
+| `void SPTest_SpyNative(const char[] name)` | Counts calls; the native keeps its behaviour (must be implemented). |
+| `int SPTest_NativeCalls(const char[] name)` | Calls since it was mocked/stubbed/spied. |
+| `void SPTest_AssertNativeCalled(const char[] name, int times = -1)` | Exactly `times`, or at least once with -1. |
+| `void SPTest_AssertNativeNotCalled(const char[] name)` | |
+| `void SPTest_AddLibrary(const char[] name)` | Registers a library so `LibraryExists(name)` is true (case-sensitive). |
 
 ## What the fake server models
 

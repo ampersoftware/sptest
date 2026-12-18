@@ -19,58 +19,58 @@ func newTestNatives(server sourcemod.Server) *testNatives {
 // testNatives implements sptest.inc for one test run.
 type testNatives struct {
 	server           sourcemod.Server
-	checkedFailState bool            // the test called AssertFailState
+	checkedFailState bool            // the test called SPTest_AssertFailState
 	assertions       int             // how many assertions the test made
-	warnings         []string        // what the test reported with Warn
-	skipped          bool            // the test called Skip
-	skipReason       string          // the reason it gave Skip
+	warnings         []string        // what the test reported with SPTest_Warn
+	skipped          bool            // the test called SPTest_Skip
+	skipReason       string          // the reason it gave SPTest_Skip
 	nativeCalls      map[string]int  // calls to each mocked, stubbed or spied native
 	doubles          map[string]bool // the natives the test mocked, stubbed or spied on
 }
 
 func (n *testNatives) bindings() map[string]vm.NativeFunc {
 	return map[string]vm.NativeFunc{
-		"GameConVar":              n.gameConVar,
-		"SetConVar":               n.setConVar,
-		"CreateEntity":            n.createEntity,
-		"Wait":                    n.wait,
-		"Advance":                 n.advance,
-		"StartMap":                n.startMap,
-		"Assert":                  n.assert,
-		"AssertEquals":            n.assertEquals,
-		"AssertFloatEquals":       n.assertFloatEquals,
-		"AssertStrEquals":         n.assertStrEquals,
-		"AssertEntityExists":      n.assertEntityExists,
-		"AssertEntityDoesntExist": n.assertEntityDoesntExist,
-		"AssertEntityCount":       n.assertEntityCount,
-		"AssertConVar":            n.assertConVar,
-		"AssertOutputContains":    n.assertOutputContains,
-		"AssertFailState":         n.assertFailState,
-		"Fail":                    n.fail,
-		"Warn":                    n.warn,
-		"Skip":                    n.skip,
-		"ExpectNoErrors":          n.expectNoErrors,
-		"ConnectClient":           n.connectClient,
-		"DisconnectClient":        n.disconnectClient,
-		"RunCommand":              n.runCommand,
-		"DamageEntity":            n.damageEntity,
-		"CallDetour":              n.callDetour,
-		"DefineItem":              n.defineItem,
-		"SetGameRoot":             n.setGameRoot,
-		"ForceRandomInt":          n.forceRandomInt,
-		"ForceRandomFloat":        n.forceRandomFloat,
-		"CountCalls":              n.countCalls,
-		"AssertEntityInput":       n.assertEntityInput,
-		"AssertCalled":            n.assertCalled,
-		"AssertNotCalled":         n.assertNotCalled,
-		"MockNative":              n.mockNative,
-		"MockNativeIfUsed":        n.mockNativeIfUsed,
-		"AddLibrary":              n.addLibrary,
-		"StubNative":              n.stubNative,
-		"SpyNative":               n.spyNative,
-		"NativeCalls":             n.countNativeCalls,
-		"AssertNativeCalled":      n.assertNativeCalled,
-		"AssertNativeNotCalled":   n.assertNativeNotCalled,
+		"SPTest_GameConVar":              n.gameConVar,
+		"SPTest_SetConVar":               n.setConVar,
+		"SPTest_CreateEntity":            n.createEntity,
+		"SPTest_Wait":                    n.wait,
+		"SPTest_Advance":                 n.advance,
+		"SPTest_StartMap":                n.startMap,
+		"SPTest_Assert":                  n.assert,
+		"SPTest_AssertEquals":            n.assertEquals,
+		"SPTest_AssertFloatEquals":       n.assertFloatEquals,
+		"SPTest_AssertStrEquals":         n.assertStrEquals,
+		"SPTest_AssertEntityExists":      n.assertEntityExists,
+		"SPTest_AssertEntityDoesntExist": n.assertEntityDoesntExist,
+		"SPTest_AssertEntityCount":       n.assertEntityCount,
+		"SPTest_AssertConVar":            n.assertConVar,
+		"SPTest_AssertOutputContains":    n.assertOutputContains,
+		"SPTest_AssertFailState":         n.assertFailState,
+		"SPTest_Fail":                    n.fail,
+		"SPTest_Warn":                    n.warn,
+		"SPTest_Skip":                    n.skip,
+		"SPTest_ExpectNoErrors":          n.expectNoErrors,
+		"SPTest_ConnectClient":           n.connectClient,
+		"SPTest_DisconnectClient":        n.disconnectClient,
+		"SPTest_RunCommand":              n.runCommand,
+		"SPTest_DamageEntity":            n.damageEntity,
+		"SPTest_CallDetour":              n.callDetour,
+		"SPTest_DefineItem":              n.defineItem,
+		"SPTest_SetGameRoot":             n.setGameRoot,
+		"SPTest_ForceRandomInt":          n.forceRandomInt,
+		"SPTest_ForceRandomFloat":        n.forceRandomFloat,
+		"SPTest_CountCalls":              n.countCalls,
+		"SPTest_AssertEntityInput":       n.assertEntityInput,
+		"SPTest_AssertCalled":            n.assertCalled,
+		"SPTest_AssertNotCalled":         n.assertNotCalled,
+		"SPTest_MockNative":              n.mockNative,
+		"SPTest_MockNativeIfUsed":        n.mockNativeIfUsed,
+		"SPTest_AddLibrary":              n.addLibrary,
+		"SPTest_StubNative":              n.stubNative,
+		"SPTest_SpyNative":               n.spyNative,
+		"SPTest_NativeCalls":             n.countNativeCalls,
+		"SPTest_AssertNativeCalled":      n.assertNativeCalled,
+		"SPTest_AssertNativeNotCalled":   n.assertNativeNotCalled,
 	}
 }
 
@@ -92,26 +92,26 @@ func (n *testNatives) failure(c vm.Call, messageArg int, message string) {
 	c.Throw("%s", message)
 }
 
-// GameConVar(const char[] name, const char[] value)
+// SPTest_GameConVar(const char[] name, const char[] value)
 func (n *testNatives) gameConVar(c vm.Call) int32 {
 	n.server.AddConVar(c.String(1), c.String(2))
 	return 0
 }
 
-// SetConVar(const char[] name, const char[] value)
+// SPTest_SetConVar(const char[] name, const char[] value)
 func (n *testNatives) setConVar(c vm.Call) int32 {
 	n.check(c, n.server.SetConVar(c.String(1), c.String(2)))
 	return 0
 }
 
-// CreateEntity(const char[] classname)
+// SPTest_CreateEntity(const char[] classname)
 func (n *testNatives) createEntity(c vm.Call) int32 {
 	index, err := n.server.CreateEntity(c.String(1))
 	n.check(c, err)
 	return int32(index)
 }
 
-// Wait(int frames = 1)
+// SPTest_Wait(int frames = 1)
 func (n *testNatives) wait(c vm.Call) int32 {
 	frames := 1
 	if c.Count() >= 1 {
@@ -121,19 +121,19 @@ func (n *testNatives) wait(c vm.Call) int32 {
 	return 0
 }
 
-// Advance(float seconds)
+// SPTest_Advance(float seconds)
 func (n *testNatives) advance(c vm.Call) int32 {
 	n.check(c, n.server.Advance(c.Float(1)))
 	return 0
 }
 
-// StartMap(const char[] map)
+// SPTest_StartMap(const char[] map)
 func (n *testNatives) startMap(c vm.Call) int32 {
 	n.check(c, n.server.StartMap(c.String(1)))
 	return 0
 }
 
-// Assert(bool condition, const char[] message = "", any ...)
+// SPTest_Assert(bool condition, const char[] message = "", any ...)
 func (n *testNatives) assert(c vm.Call) int32 {
 	n.assertions++
 	if !c.Bool(1) {
@@ -142,7 +142,7 @@ func (n *testNatives) assert(c vm.Call) int32 {
 	return 0
 }
 
-// AssertEquals(any expected, any actual, const char[] message = "", any ...)
+// SPTest_AssertEquals(any expected, any actual, const char[] message = "", any ...)
 func (n *testNatives) assertEquals(c vm.Call) int32 {
 	n.assertions++
 	if c.Arg(1) != c.Arg(2) {
@@ -151,7 +151,7 @@ func (n *testNatives) assertEquals(c vm.Call) int32 {
 	return 0
 }
 
-// AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any ...)
+// SPTest_AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any ...)
 func (n *testNatives) assertFloatEquals(c vm.Call) int32 {
 	n.assertions++
 	tolerance := float32(0.0001)
@@ -164,7 +164,7 @@ func (n *testNatives) assertFloatEquals(c vm.Call) int32 {
 	return 0
 }
 
-// AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any ...)
+// SPTest_AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any ...)
 func (n *testNatives) assertStrEquals(c vm.Call) int32 {
 	n.assertions++
 	if c.String(1) != c.String(2) {
@@ -173,7 +173,7 @@ func (n *testNatives) assertStrEquals(c vm.Call) int32 {
 	return 0
 }
 
-// AssertEntityExists(const char[] classname)
+// SPTest_AssertEntityExists(const char[] classname)
 func (n *testNatives) assertEntityExists(c vm.Call) int32 {
 	n.assertions++
 	if len(n.server.Entities(c.String(1))) == 0 {
@@ -182,7 +182,7 @@ func (n *testNatives) assertEntityExists(c vm.Call) int32 {
 	return 0
 }
 
-// AssertEntityDoesntExist(const char[] classname)
+// SPTest_AssertEntityDoesntExist(const char[] classname)
 func (n *testNatives) assertEntityDoesntExist(c vm.Call) int32 {
 	n.assertions++
 	if indexes := n.server.Entities(c.String(1)); len(indexes) > 0 {
@@ -191,7 +191,7 @@ func (n *testNatives) assertEntityDoesntExist(c vm.Call) int32 {
 	return 0
 }
 
-// AssertEntityCount(const char[] classname, int count)
+// SPTest_AssertEntityCount(const char[] classname, int count)
 func (n *testNatives) assertEntityCount(c vm.Call) int32 {
 	n.assertions++
 	if count := len(n.server.Entities(c.String(1))); count != c.Int(2) {
@@ -200,7 +200,7 @@ func (n *testNatives) assertEntityCount(c vm.Call) int32 {
 	return 0
 }
 
-// AssertConVar(const char[] name, const char[] value)
+// SPTest_AssertConVar(const char[] name, const char[] value)
 func (n *testNatives) assertConVar(c vm.Call) int32 {
 	n.assertions++
 	name, value := c.String(1), c.String(2)
@@ -214,7 +214,7 @@ func (n *testNatives) assertConVar(c vm.Call) int32 {
 	return 0
 }
 
-// AssertOutputContains(const char[] text)
+// SPTest_AssertOutputContains(const char[] text)
 func (n *testNatives) assertOutputContains(c vm.Call) int32 {
 	n.assertions++
 	output := n.server.Output()
@@ -227,7 +227,7 @@ func (n *testNatives) assertOutputContains(c vm.Call) int32 {
 	return 0
 }
 
-// AssertFailState(const char[] text = "")
+// SPTest_AssertFailState(const char[] text = "")
 func (n *testNatives) assertFailState(c vm.Call) int32 {
 	n.assertions++
 	n.checkedFailState = true
@@ -245,13 +245,13 @@ func (n *testNatives) assertFailState(c vm.Call) int32 {
 	return 0
 }
 
-// Warn(const char[] message, any ...)
+// SPTest_Warn(const char[] message, any ...)
 func (n *testNatives) warn(c vm.Call) int32 {
 	n.warnings = append(n.warnings, sourcemod.Format(c, 1))
 	return 0
 }
 
-// Skip(const char[] reason, any ...)
+// SPTest_Skip(const char[] reason, any ...)
 func (n *testNatives) skip(c vm.Call) int32 {
 	n.skipped = true
 	n.skipReason = sourcemod.Format(c, 1)
@@ -259,7 +259,7 @@ func (n *testNatives) skip(c vm.Call) int32 {
 	return 0
 }
 
-// ExpectNoErrors()
+// SPTest_ExpectNoErrors()
 //
 // The test fails on any error anyway; this states that not raising one is
 // what the test checks, so it counts as an assertion.
@@ -268,13 +268,13 @@ func (n *testNatives) expectNoErrors(vm.Call) int32 {
 	return 0
 }
 
-// Fail(const char[] message, any ...)
+// SPTest_Fail(const char[] message, any ...)
 func (n *testNatives) fail(c vm.Call) int32 {
 	c.Throw("%s", sourcemod.Format(c, 1))
 	return 0
 }
 
-// ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)
+// SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)
 func (n *testNatives) connectClient(c vm.Call) int32 {
 	kind, accountID := sourcemod.ClientHuman, 0
 	if c.Count() >= 2 {
@@ -288,19 +288,19 @@ func (n *testNatives) connectClient(c vm.Call) int32 {
 	return int32(client)
 }
 
-// DisconnectClient(int client)
+// SPTest_DisconnectClient(int client)
 func (n *testNatives) disconnectClient(c vm.Call) int32 {
 	n.check(c, n.server.DisconnectClient(c.Int(1)))
 	return 0
 }
 
-// RunCommand(int client, const char[] command, any ...)
+// SPTest_RunCommand(int client, const char[] command, any ...)
 func (n *testNatives) runCommand(c vm.Call) int32 {
 	n.check(c, n.server.RunCommand(c.Int(1), sourcemod.Format(c, 2)))
 	return 0
 }
 
-// DamageEntity(int victim, int attacker, float damage, int damageType = 0)
+// SPTest_DamageEntity(int victim, int attacker, float damage, int damageType = 0)
 func (n *testNatives) damageEntity(c vm.Call) int32 {
 	damageType := 0
 	if c.Count() >= 4 {
@@ -311,7 +311,7 @@ func (n *testNatives) damageEntity(c vm.Call) int32 {
 	return vm.Float(dealt)
 }
 
-// CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...)
+// SPTest_CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...)
 // reads each variadic argument by the type gamedata gives it: a vector is a
 // float[3], a string a char[], anything else one cell.
 func (n *testNatives) callDetour(c vm.Call) int32 {
@@ -348,13 +348,13 @@ func (n *testNatives) callDetour(c vm.Call) int32 {
 	return result
 }
 
-// DefineItem(int itemDefIndex, int slot)
+// SPTest_DefineItem(int itemDefIndex, int slot)
 func (n *testNatives) defineItem(c vm.Call) int32 {
 	n.server.DefineItem(c.Int(1), c.Int(2))
 	return 0
 }
 
-// SetGameRoot(const char[] path) resolves a relative path against the current game root.
+// SPTest_SetGameRoot(const char[] path) resolves a relative path against the current game root.
 func (n *testNatives) setGameRoot(c vm.Call) int32 {
 	path := filepath.FromSlash(c.String(1))
 	if !filepath.IsAbs(path) {
@@ -364,13 +364,13 @@ func (n *testNatives) setGameRoot(c vm.Call) int32 {
 	return 0
 }
 
-// ForceRandomInt(int value)
+// SPTest_ForceRandomInt(int value)
 func (n *testNatives) forceRandomInt(c vm.Call) int32 {
 	n.server.ForceRandomInt(c.Int(1))
 	return 0
 }
 
-// ForceRandomFloat(float value)
+// SPTest_ForceRandomFloat(float value)
 func (n *testNatives) forceRandomFloat(c vm.Call) int32 {
 	n.server.ForceRandomFloat(c.Float(1))
 	return 0
@@ -387,12 +387,12 @@ func (n *testNatives) matchingCalls(text string) []string {
 	return matches
 }
 
-// CountCalls(const char[] text)
+// SPTest_CountCalls(const char[] text)
 func (n *testNatives) countCalls(c vm.Call) int32 {
 	return int32(len(n.matchingCalls(c.String(1))))
 }
 
-// AssertEntityInput(int entity, const char[] input, const char[] value = "")
+// SPTest_AssertEntityInput(int entity, const char[] input, const char[] value = "")
 func (n *testNatives) assertEntityInput(c vm.Call) int32 {
 	n.assertions++
 	entity, input, value := c.Int(1), c.String(2), ""
@@ -413,7 +413,7 @@ func (n *testNatives) assertEntityInput(c vm.Call) int32 {
 	return 0
 }
 
-// AssertCalled(const char[] text)
+// SPTest_AssertCalled(const char[] text)
 func (n *testNatives) assertCalled(c vm.Call) int32 {
 	n.assertions++
 	if len(n.matchingCalls(c.String(1))) == 0 {
@@ -422,7 +422,7 @@ func (n *testNatives) assertCalled(c vm.Call) int32 {
 	return 0
 }
 
-// AssertNotCalled(const char[] text)
+// SPTest_AssertNotCalled(const char[] text)
 func (n *testNatives) assertNotCalled(c vm.Call) int32 {
 	n.assertions++
 	if matches := n.matchingCalls(c.String(1)); len(matches) > 0 {
@@ -450,7 +450,7 @@ func (n *testNatives) double(plugin vm.Plugin, name string, fn vm.NativeFunc) {
 	})
 }
 
-// MockNative(const char[] name, Function fake) makes the native call fake
+// SPTest_MockNative(const char[] name, Function fake) makes the native call fake
 // with the arguments it was called with, cell for cell: the fake and the
 // plugin share their memory, so a fake declared with the native's parameters
 // reads strings and arrays and writes references as the native would.
@@ -459,7 +459,7 @@ func (n *testNatives) mockNative(c vm.Call) int32 {
 	return 0
 }
 
-// MockNativeIfUsed(const char[] name, Function fake) mocks the native when
+// SPTest_MockNativeIfUsed(const char[] name, Function fake) mocks the native when
 // the plugin uses it and returns whether it did, for fakes of a whole
 // extension, most of whose natives a plugin never calls.
 func (n *testNatives) mockNativeIfUsed(c vm.Call) int32 {
@@ -492,13 +492,13 @@ func (n *testNatives) mock(c vm.Call, name string) {
 	})
 }
 
-// AddLibrary(const char[] name)
+// SPTest_AddLibrary(const char[] name)
 func (n *testNatives) addLibrary(c vm.Call) int32 {
 	n.server.AddLibrary(c.String(1))
 	return 0
 }
 
-// StubNative(const char[] name, any value = 0) makes the native do nothing but return value.
+// SPTest_StubNative(const char[] name, any value = 0) makes the native do nothing but return value.
 func (n *testNatives) stubNative(c vm.Call) int32 {
 	name, value := n.importedNative(c), int32(0)
 	if c.Count() >= 2 {
@@ -508,7 +508,7 @@ func (n *testNatives) stubNative(c vm.Call) int32 {
 	return 0
 }
 
-// SpyNative(const char[] name) counts the native's calls and keeps what it does.
+// SPTest_SpyNative(const char[] name) counts the native's calls and keeps what it does.
 func (n *testNatives) spyNative(c vm.Call) int32 {
 	name := n.importedNative(c)
 	if n.doubles[name] {
@@ -516,7 +516,7 @@ func (n *testNatives) spyNative(c vm.Call) int32 {
 	}
 	fn, ok := c.Plugin().Native(name)
 	if !ok {
-		c.Throw("%s is not implemented, so there is nothing to spy on; use MockNative or StubNative", name)
+		c.Throw("%s is not implemented, so there is nothing to spy on; use SPTest_MockNative or SPTest_StubNative", name)
 	}
 	n.double(c.Plugin(), name, fn)
 	return 0
@@ -528,17 +528,17 @@ func (n *testNatives) spyNative(c vm.Call) int32 {
 func (n *testNatives) doubledNative(c vm.Call) string {
 	name := n.importedNative(c)
 	if !n.doubles[name] {
-		c.Throw("calls to %s are not counted; call SpyNative, MockNative or StubNative first", name)
+		c.Throw("calls to %s are not counted; call SPTest_SpyNative, SPTest_MockNative or SPTest_StubNative first", name)
 	}
 	return name
 }
 
-// NativeCalls(const char[] name)
+// SPTest_NativeCalls(const char[] name)
 func (n *testNatives) countNativeCalls(c vm.Call) int32 {
 	return int32(n.nativeCalls[n.doubledNative(c)])
 }
 
-// AssertNativeCalled(const char[] name, int times = -1), where -1 means at least once.
+// SPTest_AssertNativeCalled(const char[] name, int times = -1), where -1 means at least once.
 func (n *testNatives) assertNativeCalled(c vm.Call) int32 {
 	n.assertions++
 	name, times := n.doubledNative(c), -1
@@ -555,7 +555,7 @@ func (n *testNatives) assertNativeCalled(c vm.Call) int32 {
 	return 0
 }
 
-// AssertNativeNotCalled(const char[] name)
+// SPTest_AssertNativeNotCalled(const char[] name)
 func (n *testNatives) assertNativeNotCalled(c vm.Call) int32 {
 	n.assertions++
 	name := n.doubledNative(c)

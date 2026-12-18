@@ -33,11 +33,11 @@ func TestSuite_RunsEachTestOnAFreshServerAfterThePluginStarts(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
 int g_Starts;
-public void BeforePluginStart() { GameConVar("tf_bot_quota", "0"); }
+public void BeforePluginStart() { SPTest_GameConVar("tf_bot_quota", "0"); }
 public void OnPluginStart() { g_Starts++; FindConVar("tf_bot_quota").SetInt(16); }
 public void OnConfigsExecuted() { PrintToServer("configs"); }
-public void Test_First() { AssertEquals(1, g_Starts); AssertConVar("tf_bot_quota", "16"); AssertOutputContains("configs"); }
-public void Test_Second() { AssertEquals(1, g_Starts); }
+public void Test_First() { SPTest_AssertEquals(1, g_Starts); SPTest_AssertConVar("tf_bot_quota", "16"); SPTest_AssertOutputContains("configs"); }
+public void Test_Second() { SPTest_AssertEquals(1, g_Starts); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestSuite_ReportsFailedAssertionsWithTheLine(t *testing.T) {
 #include <sptest>
 public void Test_Fails()
 {
-	AssertEquals(1, 2, "counting %s", "sentries");
+	SPTest_AssertEquals(1, 2, "counting %s", "sentries");
 }
 `, "")
 	suite, err := Compile(path)
@@ -79,7 +79,7 @@ func TestSuite_FailsTestsWhenThePluginFailsUnlessTheyExpectIt(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
 public void OnPluginStart() { SetFailState("no config"); }
-public void Test_Expects() { AssertFailState("config"); }
+public void Test_Expects() { SPTest_AssertFailState("config"); }
 public void Test_Ignores() {}
 `, "")
 	suite, err := Compile(path)
@@ -132,8 +132,8 @@ func TestSuite_CoverageAddsUpThePluginLinesEveryTestRan(t *testing.T) {
 	path := writeSource(t, `
 #include "plugin.sp"
 #include <sptest>
-public void Test_Small() { AssertEquals(1, Classify(3)); }
-public void Test_Large() { AssertEquals(2, Classify(30)); }
+public void Test_Small() { SPTest_AssertEquals(1, Classify(3)); }
+public void Test_Large() { SPTest_AssertEquals(2, Classify(30)); }
 `, "")
 	plugin := `int Classify(int value)
 {
@@ -196,9 +196,9 @@ public void Test_A() { Local(); }
 func TestSuite_WarnsThatATestWithoutAssertionsIsRisky(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_Asserts() { Assert(true); }
-public void Test_AssertsNothing() { Wait(); }
-public void Test_FailsWithoutAsserting() { Fail("broken"); }
+public void Test_Asserts() { SPTest_Assert(true); }
+public void Test_AssertsNothing() { SPTest_Wait(); }
+public void Test_FailsWithoutAsserting() { SPTest_Fail("broken"); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -219,7 +219,7 @@ public void Test_FailsWithoutAsserting() { Fail("broken"); }
 func TestSuite_ReportsSkippedTestsWithTheirReason(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_Skips() { Skip("needs %s", "TF2"); Fail("ran past Skip"); }
+public void Test_Skips() { SPTest_Skip("needs %s", "TF2"); SPTest_Fail("ran past Skip"); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -236,8 +236,8 @@ public void Test_Skips() { Skip("needs %s", "TF2"); Fail("ran past Skip"); }
 func TestSuite_ExpectNoErrorsKeepsATestFromBeingRisky(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_Runs() { ExpectNoErrors(); Wait(); }
-public void Test_Throws() { ExpectNoErrors(); int values[1]; int i = 2; values[i] = 1; }
+public void Test_Runs() { SPTest_ExpectNoErrors(); SPTest_Wait(); }
+public void Test_Throws() { SPTest_ExpectNoErrors(); int values[1]; int i = 2; values[i] = 1; }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -260,7 +260,7 @@ public void __sptest_setup_b() { StrCat(g_Order, sizeof(g_Order), "b"); }
 public void __sptest_setup_a() { StrCat(g_Order, sizeof(g_Order), "a"); }
 public void BeforePluginStart() { StrCat(g_Order, sizeof(g_Order), "-before"); }
 public void OnPluginStart() { StrCat(g_Order, sizeof(g_Order), "-start"); }
-public void Test_Order() { AssertStrEquals("ab-before-start", g_Order); }
+public void Test_Order() { SPTest_AssertStrEquals("ab-before-start", g_Order); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {

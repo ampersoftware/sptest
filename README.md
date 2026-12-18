@@ -12,9 +12,9 @@ fake SourceMod server, and lets you write tests in SourcePawn, Pest style:
 
 public void Test_RemovesSmokeVolumes()
 {
-    CreateEntity("func_smokevolume");
-    Wait();
-    AssertEntityDoesntExist("func_smokevolume");
+    SPTest_CreateEntity("func_smokevolume");
+    SPTest_Wait();
+    SPTest_AssertEntityDoesntExist("func_smokevolume");
 }
 ```
 
@@ -54,37 +54,37 @@ Every test runs on a fresh server: `BeforePluginStart()` (if you declare it), th
 `OnConfigsExecuted`, then the test. A failed assertion or a script error ends the test and reports the file and line.
 
 A test can also pass with a warning, for something you should know about without failing the run. A test that makes
-no assertions is reported as risky, since it would pass whatever the plugin did, and `Warn(message, ...)` adds a
+no assertions is reported as risky, since it would pass whatever the plugin did, and `SPTest_Warn(message, ...)` adds a
 warning of your own. Warnings are listed after the run and do not change the exit code. When a test's only check is
-that nothing goes wrong, say so with `ExpectNoErrors()`: it counts as an assertion.
+that nothing goes wrong, say so with `SPTest_ExpectNoErrors()`: it counts as an assertion.
 
-`Skip(reason, ...)` ends a test as skipped, neither passed nor failed, and the output shows the reason under it.
+`SPTest_Skip(reason, ...)` ends a test as skipped, neither passed nor failed, and the output shows the reason under it.
 
 ```sourcepawn
 public void BeforePluginStart()
 {
     // Convars the game defines, which the plugin finds with FindConVar.
-    GameConVar("tf_bot_quota", "0");
+    SPTest_GameConVar("tf_bot_quota", "0");
 }
 
 public void Test_AppliesBotConfig()
 {
-    AssertConVar("tf_bot_quota", "16");
-    Assert(g_hBotNames.Length > 0, "expected bot names from the config");
+    SPTest_AssertConVar("tf_bot_quota", "16");
+    SPTest_Assert(g_hBotNames.Length > 0, "expected bot names from the config");
 }
 ```
 
 | Driving the server                                  | Assertions                                     |
 |-----------------------------------------------------|------------------------------------------------|
-| `CreateEntity(classname)` spawns like the map would | `Assert(condition, message, ...)`              |
-| `Wait(frames = 1)` runs frames (deferred removals)  | `AssertEquals(expected, actual, message, ...)` |
-| `Advance(seconds)` runs frames, firing timers       | `AssertFloatEquals` / `AssertStrEquals`        |
-| `SetConVar(name, value)` runs change hooks          | `AssertEntityExists` / `AssertEntityDoesntExist` / `AssertEntityCount` |
-| `StartMap(map)`                                     | `AssertConVar(name, value)`                    |
-| `GameConVar(name, value)` registers a game convar   | `AssertOutputContains(text)`                   |
-|                                                     | `AssertFailState(text)` / `Fail(message, ...)` |
-|                                                     | `ExpectNoErrors()` / `Warn(message, ...)`      |
-|                                                     | `Skip(reason, ...)`                            |
+| `SPTest_CreateEntity(classname)` spawns like the map would | `SPTest_Assert(condition, message, ...)`              |
+| `SPTest_Wait(frames = 1)` runs frames (deferred removals)  | `SPTest_AssertEquals(expected, actual, message, ...)` |
+| `SPTest_Advance(seconds)` runs frames, firing timers       | `SPTest_AssertFloatEquals` / `SPTest_AssertStrEquals`        |
+| `SPTest_SetConVar(name, value)` runs change hooks          | `SPTest_AssertEntityExists` / `SPTest_AssertEntityDoesntExist` / `SPTest_AssertEntityCount` |
+| `SPTest_StartMap(map)`                                     | `SPTest_AssertConVar(name, value)`                    |
+| `SPTest_GameConVar(name, value)` registers a game convar   | `SPTest_AssertOutputContains(text)`                   |
+|                                                     | `SPTest_AssertFailState(text)` / `SPTest_Fail(message, ...)` |
+|                                                     | `SPTest_ExpectNoErrors()` / `SPTest_Warn(message, ...)`      |
+|                                                     | `SPTest_Skip(reason, ...)`                            |
 
 Game events are fired with SourceMod's own API, which runs the plugin's hooks straight away:
 
@@ -96,35 +96,35 @@ event.Fire();   // or FireEvent(event)
 
 ### Clients, commands and the game
 
-`ConnectClient(name, kind = ClientKind_Human)` connects a player or a bot (`ClientKind_Bot`, `ClientKind_SourceTV`,
+`SPTest_ConnectClient(name, kind = ClientKind_Human)` connects a player or a bot (`ClientKind_Bot`, `ClientKind_SourceTV`,
 `ClientKind_Replay`) to the lowest free slot and runs the connection forwards, so `OnClientPutInServer` and friends
 run. The client joins with no team, no class and dead; set it up with the plugin's own natives
-(`TF2_ChangeClientTeam`, `TF2_SetPlayerClass`, `TF2_RespawnPlayer`). `DisconnectClient(client)` takes it out again.
+(`TF2_ChangeClientTeam`, `TF2_SetPlayerClass`, `TF2_RespawnPlayer`). `SPTest_DisconnectClient(client)` takes it out again.
 
 ```sourcepawn
 public void Test_MovesBotsToRed()
 {
-    int bot = ConnectClient("bot", ClientKind_Bot);
-    AssertEquals(TFTeam_Red, TF2_GetClientTeam(bot));
+    int bot = SPTest_ConnectClient("bot", ClientKind_Bot);
+    SPTest_AssertEquals(TFTeam_Red, TF2_GetClientTeam(bot));
 
-    int player = ConnectClient("Alice");
-    RunCommand(player, "jointeam blue");
-    AssertOutputContains("[chat #2] You can't join BLU");   // messages to clients land in the output
+    int player = SPTest_ConnectClient("Alice");
+    SPTest_RunCommand(player, "jointeam blue");
+    SPTest_AssertOutputContains("[chat #2] You can't join BLU");   // messages to clients land in the output
 }
 ```
 
 | The game                                                       | What the plugin did                                       |
 |----------------------------------------------------------------|-----------------------------------------------------------|
-| `RunCommand(client, command, ...)` (0 is the server console)    | `AssertEntityInput(entity, input, value = "")`            |
-| `DamageEntity(victim, attacker, damage)` runs `OnTakeDamage`    | `AssertCalled(text)` / `AssertNotCalled(text)` / `CountCalls(text)` |
-| `CallDetour(name, returnValue, this, ...)` runs a DHooks detour | `AssertNativeCalled(name, times)` (see below)              |
-| `DefineItem(itemdef, slot)` for `EquipPlayerWeapon`             |                                                           |
-| `ForceRandomInt(value)` / `ForceRandomFloat(value)`             |                                                           |
-| `SetGameRoot(path)` in `BeforePluginStart`                      |                                                           |
+| `SPTest_RunCommand(client, command, ...)` (0 is the server console)    | `SPTest_AssertEntityInput(entity, input, value = "")`            |
+| `SPTest_DamageEntity(victim, attacker, damage)` runs `OnTakeDamage`    | `SPTest_AssertCalled(text)` / `SPTest_AssertNotCalled(text)` / `SPTest_CountCalls(text)` |
+| `SPTest_CallDetour(name, returnValue, this, ...)` runs a DHooks detour | `SPTest_AssertNativeCalled(name, times)` (see below)              |
+| `SPTest_DefineItem(itemdef, slot)` for `EquipPlayerWeapon`             |                                                           |
+| `SPTest_ForceRandomInt(value)` / `SPTest_ForceRandomFloat(value)`             |                                                           |
+| `SPTest_SetGameRoot(path)` in `BeforePluginStart`                      |                                                           |
 
 Natives whose effect lives outside the fake server (`SDKCall`, `ClientCommand`, `ChangeClientTeam`, `KickClient`,
 `EquipPlayerWeapon`, `TF2_RespawnPlayer`) are recorded as text such as
-`TF2_RespawnPlayer(3)`, which `AssertCalled` searches. Game memory is a block per entity (`GetEntityAddress`) that
+`TF2_RespawnPlayer(3)`, which `SPTest_AssertCalled` searches. Game memory is a block per entity (`GetEntityAddress`) that
 reads zero until something stores to it: a test sets up what a detour reads with `StoreToAddress`.
 
 ### Extensions and other plugins
@@ -142,19 +142,19 @@ bool Fake_GetPublicIP(int ipaddr[4])
 
 public void BeforePluginStart()
 {
-    MockNative("SteamWorks_GetPublicIP", Fake_GetPublicIP);  // runs your function with the native's arguments
-    StubNative("SteamWorks_IsConnected", true);               // just returns a value
+    SPTest_MockNative("SteamWorks_GetPublicIP", Fake_GetPublicIP);  // runs your function with the native's arguments
+    SPTest_StubNative("SteamWorks_IsConnected", true);               // just returns a value
 }
 
 public void Test_AnnouncesTheAddress()
 {
-    AssertNativeCalled("SteamWorks_GetPublicIP", 1);
+    SPTest_AssertNativeCalled("SteamWorks_GetPublicIP", 1);
 }
 ```
 
 A fake declared with the native's parameters reads strings and arrays and writes by-reference arguments, because the
-plugin and the test share their memory. `SpyNative(name)` counts the calls to a native the server already implements
-and keeps its behavior. `NativeCalls`, `AssertNativeCalled(name, times = -1)` and `AssertNativeNotCalled` work on any
+plugin and the test share their memory. `SPTest_SpyNative(name)` counts the calls to a native the server already implements
+and keeps its behavior. `SPTest_NativeCalls`, `SPTest_AssertNativeCalled(name, times = -1)` and `SPTest_AssertNativeNotCalled` work on any
 native you have mocked, stubbed or spied on. If you misspell a native name, the test fails instead of silently doing
 nothing.
 
@@ -173,22 +173,22 @@ plugin still compiles against the real include, so keep that on the include path
 public void BeforePluginStart()
 {
     TF2EconFake_DefineItem(9, "tf_weapon_shotgun", 1, "Engineer's Shotgun");
-    DefineItem(9, 0);   // its weapon slot, for EquipPlayerWeapon
+    SPTest_DefineItem(9, 0);   // its weapon slot, for EquipPlayerWeapon
 }
 
 public void Test_GivesAGoldenWrench()
 {
-    int engie = ConnectClient("Engie");
-    AssertFloatEquals(1.0, TF2AttribFake_Get(GetPlayerWeaponSlot(engie, 2), "golden"));
+    int engie = SPTest_ConnectClient("Engie");
+    SPTest_AssertFloatEquals(1.0, TF2AttribFake_Get(GetPlayerWeaponSlot(engie, 2), "golden"));
 }
 ```
 
 Each fake registers its library, so `LibraryExists("tf2attributes")` is true. It also adds helpers for assertions, such
 as `TF2AttribFake_Get` and `TF2ItemsFake_GetAttribute`. Some natives depend on game data a test can't supply, such as
-attribute classes or rarities. Those aren't faked, so the test fails and names the native, and you can `MockNative` it.
+attribute classes or rarities. Those aren't faked, so the test fails and names the native, and you can `SPTest_MockNative` it.
 
 You can write fakes of your own the same way. Declare a public named `__sptest_setup_<name>`, which the runner calls
-before `BeforePluginStart`. In it, call `MockNativeIfUsed` for each native and `AddLibrary` for the library.
+before `BeforePluginStart`. In it, call `SPTest_MockNativeIfUsed` for each native and `SPTest_AddLibrary` for the library.
 
 `sptest include scripting/include` writes `sptest.inc` and the fakes where your editor can find them.
 
@@ -253,7 +253,7 @@ func TestPlugin(t *testing.T) {
 	sptest.RunFile(t, "../scripting/myplugin_test.sp") // each Test_ becomes a subtest
 
 	sptest.Load(t, "../scripting/myplugin.sp").
-		CreateEntity("func_smokevolume")
+		SPTest_CreateEntity("func_smokevolume")
 }
 ```
 

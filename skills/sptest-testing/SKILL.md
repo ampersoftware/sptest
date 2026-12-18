@@ -31,17 +31,17 @@ Read the reference that matches the task before writing much code:
      `itemtest` unless `sptest.json` says otherwise),
   4. the `Test_` function.
 - Tests run in name order, but never rely on it: no state survives between tests.
-- A test **fails** on a failed assertion, `Fail(...)`, or any script error — raised in the test or in plugin code it
+- A test **fails** on a failed assertion, `SPTest_Fail(...)`, or any script error — raised in the test or in plugin code it
   triggered (a hook, timer, command, event callback). It also fails if the plugin called `SetFailState` and the test
-  did not `AssertFailState`.
+  did not `SPTest_AssertFailState`.
 - A test that **passes without an assertion is "risky"** (passes with a warning). If the only check is that nothing
-  throws, call `ExpectNoErrors()`.
+  throws, call `SPTest_ExpectNoErrors()`.
 - Natives the server doesn't model are **unbound on purpose**: calling one fails with
   `native "X" is not implemented (bind a fake for it)`. Never "work around" that by changing the plugin; fake the native
   in the test (see test-doubles).
 - Effects outside the server (`SDKCall`, `ClientCommand`, `ChangeClientTeam`, `KickClient`, `EquipPlayerWeapon`,
-  `TF2_RespawnPlayer`, …) are **recorded as text** like `TF2_RespawnPlayer(3)` and checked with `AssertCalled`.
-- Messages land in the **output**, checked with `AssertOutputContains`: `PrintToServer` as-is, `LogMessage` as
+  `TF2_RespawnPlayer`, …) are **recorded as text** like `TF2_RespawnPlayer(3)` and checked with `SPTest_AssertCalled`.
+- Messages land in the **output**, checked with `SPTest_AssertOutputContains`: `PrintToServer` as-is, `LogMessage` as
   `L text`, `LogError` as `L [ERROR] text`, and messages to clients as `[chat #1] text` (`chat`, `hint`, `center`,
   `console`, then the client index).
 
@@ -84,22 +84,22 @@ effects (convars, entities, entity inputs, output/chat, recorded calls, globals)
 
 public void BeforePluginStart()
 {
-    GameConVar("tf_bot_quota", "0");                // a convar the game defines, which the plugin FindConVars
-    StubNative("SteamWorks_IsConnected", true);     // an extension native OnPluginStart calls
+    SPTest_GameConVar("tf_bot_quota", "0");                // a convar the game defines, which the plugin FindConVars
+    SPTest_StubNative("SteamWorks_IsConnected", true);     // an extension native OnPluginStart calls
 }
 
 public void Test_RemovesSmokeVolumes()
 {
-    CreateEntity("func_smokevolume");               // fires OnEntityCreated like a map spawn
-    Wait();                                          // RemoveEntity takes effect at the end of a frame
-    AssertEntityDoesntExist("func_smokevolume");
+    SPTest_CreateEntity("func_smokevolume");               // fires OnEntityCreated like a map spawn
+    SPTest_Wait();                                          // RemoveEntity takes effect at the end of a frame
+    SPTest_AssertEntityDoesntExist("func_smokevolume");
 }
 
 public void Test_HelloCommandGreetsTheCaller()
 {
-    int client = ConnectClient("Alice");
-    RunCommand(client, "sm_hello");
-    AssertOutputContains("[console #1] Hello Alice");
+    int client = SPTest_ConnectClient("Alice");
+    SPTest_RunCommand(client, "sm_hello");
+    SPTest_AssertOutputContains("[console #1] Hello Alice");
 }
 ```
 
@@ -108,10 +108,10 @@ Rules of thumb:
 - One behaviour per test, named as a sentence: `Test_KicksBotsWhenQuotaDrops`, not `Test_1`.
 - Arrange → act → assert. Drive the plugin the way the game would (spawn entity, fire event, run command, advance time)
   rather than calling its internal functions, unless the unit under test genuinely is a helper function.
-- Use the right assertion: `AssertEquals` compares raw cells (ints, bools, enums, handles); use `AssertFloatEquals`
-  for floats and `AssertStrEquals` for strings. Pass a message for context: `AssertEquals(2, count, "after %d kills", n)`.
+- Use the right assertion: `SPTest_AssertEquals` compares raw cells (ints, bools, enums, handles); use `SPTest_AssertFloatEquals`
+  for floats and `SPTest_AssertStrEquals` for strings. Pass a message for context: `SPTest_AssertEquals(2, count, "after %d kills", n)`.
 - Set up what `OnPluginStart` needs in `BeforePluginStart`; set up what one test needs in the test.
-- Cover failure paths too: missing config (`SetGameRoot("missing")` + `AssertFailState`), invalid arguments, absent
+- Cover failure paths too: missing config (`SPTest_SetGameRoot("missing")` + `SPTest_AssertFailState`), invalid arguments, absent
   libraries, clients disconnecting mid-way.
 - Don't edit the plugin to make it testable, and don't weaken an assertion to make a test pass. If the plugin is wrong,
   say so; if the fake server is wrong or missing something, say that (see debugging).
@@ -134,7 +134,7 @@ downloads the compiler and SourceMod's includes into a cache (`SPTEST_CACHE` ove
 `sptest fetch 1.12` beforehand. `sptest include [dir]` writes `sptest.inc` and the fakes into `scripting/include` so
 editors resolve `#include <sptest>` — run it only if the user wants editor support.
 
-Exit code 1 means a compile error or a failed test; warnings (risky tests, `Warn`) and skips don't fail the run.
+Exit code 1 means a compile error or a failed test; warnings (risky tests, `SPTest_Warn`) and skips don't fail the run.
 
 Reading the output:
 
@@ -153,17 +153,17 @@ call stack, innermost first, with file and line. Go straight to the top frame. F
 
 ### 5. Investigate and iterate
 
-- Isolate with `--filter`, add `Warn("x=%d", x)` to print values without failing (shown under `WARN`), and look at
+- Isolate with `--filter`, add `SPTest_Warn("x=%d", x)` to print values without failing (shown under `WARN`), and look at
   `--coverage` to see whether the branch you expected actually ran.
 - To see everything the plugin printed, or every recorded call, temporarily assert something absent:
-  `AssertOutputContains("<dump>")` / `AssertCalled("<dump>")` — the failure lists all of it. Remove afterwards.
-- When finished: all tests pass, none is reported risky unless intended, temporary dumps/`Warn`s are gone, and you've
+  `SPTest_AssertOutputContains("<dump>")` / `SPTest_AssertCalled("<dump>")` — the failure lists all of it. Remove afterwards.
+- When finished: all tests pass, none is reported risky unless intended, temporary dumps/`SPTest_Warn`s are gone, and you've
   reported anything you found that looks like a plugin bug or a gap in the fake server.
 
 ## Pitfalls that cost time
 
-- **Forgetting `Wait()`**: `RemoveEntity`/`AcceptEntityInput("Kill")` take effect at the end of a frame, and timers only
-  fire as frames run (`Advance(seconds)` for timed things).
+- **Forgetting `SPTest_Wait()`**: `RemoveEntity`/`AcceptEntityInput("Kill")` take effect at the end of a frame, and timers only
+  fire as frames run (`SPTest_Advance(seconds)` for timed things).
 - **Expecting the game to react**: changing team doesn't kill the player, killing doesn't fire `player_death`, a round
   doesn't start. Fire the events yourself (`CreateEvent(...)` + `.Fire()`), in the order the game would.
 - **Fresh clients** join with no team, no class, dead, and no admin flags (admin commands answer "You do not have
@@ -171,12 +171,12 @@ call stack, innermost first, with file and line. Go straight to the top frame. F
   (sets the team), `TF2_RespawnPlayer`, or props directly — e.g. `SetEntProp(client, Prop_Send, "m_iClass", ...)`,
   which `TF2_GetPlayerClass` reads. `TF2_SetPlayerClass` is **not** modelled; mock it if the plugin calls it.
 - **Mocking too late**: if `OnPluginStart` calls the native, mock it in `BeforePluginStart`, not in the test.
-- **Misspelled or unused native names** in `MockNative`/`StubNative`/`SpyNative` fail the test
+- **Misspelled or unused native names** in `SPTest_MockNative`/`SPTest_StubNative`/`SPTest_SpyNative` fail the test
   (`the plugin does not use a native called "X"`) — the plugin must actually reference it.
-- **`AssertEquals` on floats** compares bit patterns; use `AssertFloatEquals`.
-- **Game convars** (`mp_*`, `tf_*`, `sv_*`) don't exist until registered with `GameConVar` (in `BeforePluginStart`) or
+- **`SPTest_AssertEquals` on floats** compares bit patterns; use `SPTest_AssertFloatEquals`.
+- **Game convars** (`mp_*`, `tf_*`, `sv_*`) don't exist until registered with `SPTest_GameConVar` (in `BeforePluginStart`) or
   `"convars"` in `sptest.json`; otherwise `FindConVar` returns null.
-- **Randomness**: queue values with `ForceRandomInt`/`ForceRandomFloat` (they must be within the call's bounds), or
+- **Randomness**: queue values with `SPTest_ForceRandomInt`/`SPTest_ForceRandomFloat` (they must be within the call's bounds), or
   `SetRandomSeed` for repeatable sequences.
-- `CreateEntity` (test) spawns like the map does and fires `OnEntityCreated`; `CreateEntityByName` (plugin) needs
+- `SPTest_CreateEntity` (test) spawns like the map does and fires `OnEntityCreated`; `CreateEntityByName` (plugin) needs
   `DispatchSpawn`, as in the game.

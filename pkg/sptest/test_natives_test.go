@@ -29,33 +29,33 @@ public void OnMapStart() { char map[32]; GetCurrentMap(map, sizeof(map)); PrintT
 
 public void Test_Natives()
 {
-	int entity = CreateEntity("func_smokevolume");
-	CreateEntity("prop_dynamic");
-	CreateEntity("prop_dynamic");
-	Assert(entity > MaxClients);
-	AssertEntityExists("func_smokevolume");
-	Wait();
-	AssertEntityDoesntExist("func_smokevolume");
-	AssertEntityCount("prop_dynamic", 2);
+	int entity = SPTest_CreateEntity("func_smokevolume");
+	SPTest_CreateEntity("prop_dynamic");
+	SPTest_CreateEntity("prop_dynamic");
+	SPTest_Assert(entity > MaxClients);
+	SPTest_AssertEntityExists("func_smokevolume");
+	SPTest_Wait();
+	SPTest_AssertEntityDoesntExist("func_smokevolume");
+	SPTest_AssertEntityCount("prop_dynamic", 2);
 
 	Event event = CreateEvent("player_death");
 	event.SetInt("userid", 4);
 	event.Fire();
-	AssertOutputContains("death 4 player_death");
+	SPTest_AssertOutputContains("death 4 player_death");
 
-	AssertEquals(0, g_Fired);
-	Advance(1.5);
-	AssertEquals(1, g_Fired);
+	SPTest_AssertEquals(0, g_Fired);
+	SPTest_Advance(1.5);
+	SPTest_AssertEquals(1, g_Fired);
 
-	SetConVar("sm_test", "2");
-	AssertOutputContains("changed 2");
-	AssertConVar("sm_test", "2");
+	SPTest_SetConVar("sm_test", "2");
+	SPTest_AssertOutputContains("changed 2");
+	SPTest_AssertConVar("sm_test", "2");
 
-	StartMap("cp_dustbowl");
-	AssertOutputContains("map cp_dustbowl");
+	SPTest_StartMap("cp_dustbowl");
+	SPTest_AssertOutputContains("map cp_dustbowl");
 
-	AssertFloatEquals(0.5, 0.50001);
-	AssertStrEquals("a", "a");
+	SPTest_AssertFloatEquals(0.5, 0.50001);
+	SPTest_AssertStrEquals("a", "a");
 }
 `, "")
 	suite, err := Compile(path)
@@ -71,15 +71,15 @@ public void Test_Natives()
 func TestTestNatives_AssertionsFailWithWhatTheyExpected(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_Assert() { Assert(false, "custom %d", 1); }
-public void Test_FloatEquals() { AssertFloatEquals(1.0, 1.5); }
-public void Test_StrEquals() { AssertStrEquals("a", "b"); }
-public void Test_EntityExists() { AssertEntityExists("prop_dynamic"); }
-public void Test_EntityCount() { AssertEntityCount("prop_dynamic", 1); }
-public void Test_ConVar() { AssertConVar("missing", "1"); }
-public void Test_Output() { AssertOutputContains("hello"); }
-public void Test_FailState() { AssertFailState(); }
-public void Test_Fail() { Fail("gave up on %s", "this"); }
+public void Test_Assert() { SPTest_Assert(false, "custom %d", 1); }
+public void Test_FloatEquals() { SPTest_AssertFloatEquals(1.0, 1.5); }
+public void Test_StrEquals() { SPTest_AssertStrEquals("a", "b"); }
+public void Test_EntityExists() { SPTest_AssertEntityExists("prop_dynamic"); }
+public void Test_EntityCount() { SPTest_AssertEntityCount("prop_dynamic", 1); }
+public void Test_ConVar() { SPTest_AssertConVar("missing", "1"); }
+public void Test_Output() { SPTest_AssertOutputContains("hello"); }
+public void Test_FailState() { SPTest_AssertFailState(); }
+public void Test_Fail() { SPTest_Fail("gave up on %s", "this"); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -108,7 +108,7 @@ public void Test_Fail() { Fail("gave up on %s", "this"); }
 func TestTestNatives_WarnPassesTheTestWithTheMessage(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_Warns() { Warn("skipped %d checks", 2); Assert(true); }
+public void Test_Warns() { SPTest_Warn("skipped %d checks", 2); SPTest_Assert(true); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -178,49 +178,49 @@ MRESReturn OnPointIsWithin(int entity, DHookReturn ret, DHookParam params)
 
 public void Test_ClientsAndCommands()
 {
-	int bot = ConnectClient("bot", ClientKind_Bot);
-	int human = ConnectClient("Alice");
+	int bot = SPTest_ConnectClient("bot", ClientKind_Bot);
+	int human = SPTest_ConnectClient("Alice");
 	char name[32];
 	GetClientName(bot, name, sizeof(name));
-	AssertStrEquals("Engineer Bot", name);
-	AssertEquals(TFTeam_Red, TF2_GetClientTeam(bot));
-	AssertCalled("ChangeClientTeam(1, 2)");
+	SPTest_AssertStrEquals("Engineer Bot", name);
+	SPTest_AssertEquals(TFTeam_Red, TF2_GetClientTeam(bot));
+	SPTest_AssertCalled("ChangeClientTeam(1, 2)");
 
-	RunCommand(human, "jointeam %s", "blue");
-	AssertOutputContains("[chat #2] Alice tried to switch teams");
-	RunCommand(0, "sm_reload");
-	AssertOutputContains("[EngiPVE] reloaded");
+	SPTest_RunCommand(human, "jointeam %s", "blue");
+	SPTest_AssertOutputContains("[chat #2] Alice tried to switch teams");
+	SPTest_RunCommand(0, "sm_reload");
+	SPTest_AssertOutputContains("[EngiPVE] reloaded");
 
-	DisconnectClient(human);
-	Assert(!IsClientInGame(human));
+	SPTest_DisconnectClient(human);
+	SPTest_Assert(!IsClientInGame(human));
 }
 
 public void Test_DamageInputsAndAttributes()
 {
-	int red = ConnectClient("bot", ClientKind_Bot);
-	int sapper = CreateEntity("obj_attachment_sapper");
-	AssertFloatEquals(9999.0, DamageEntity(sapper, red, 10.0));
+	int red = SPTest_ConnectClient("bot", ClientKind_Bot);
+	int sapper = SPTest_CreateEntity("obj_attachment_sapper");
+	SPTest_AssertFloatEquals(9999.0, SPTest_DamageEntity(sapper, red, 10.0));
 
-	AssertEntityInput(CreateEntity("team_round_timer"), "SetTime", "42");
+	SPTest_AssertEntityInput(SPTest_CreateEntity("team_round_timer"), "SetTime", "42");
 
-	MockNative("TF2Attrib_SetByName", Fake_SetByName);
-	ForceRandomInt(1);
-	int golden = CreateEntity("tf_weapon_wrench");
-	ForceRandomInt(2);
-	CreateEntity("tf_weapon_wrench");
-	AssertEquals(golden, g_Golden);
-	AssertNativeCalled("TF2Attrib_SetByName", 1);
-	AssertNotCalled("TF2_RespawnPlayer");
+	SPTest_MockNative("TF2Attrib_SetByName", Fake_SetByName);
+	SPTest_ForceRandomInt(1);
+	int golden = SPTest_CreateEntity("tf_weapon_wrench");
+	SPTest_ForceRandomInt(2);
+	SPTest_CreateEntity("tf_weapon_wrench");
+	SPTest_AssertEquals(golden, g_Golden);
+	SPTest_AssertNativeCalled("TF2Attrib_SetByName", 1);
+	SPTest_AssertNotCalled("TF2_RespawnPlayer");
 }
 
 public void Test_Detour()
 {
-	int room = CreateEntity("func_respawnroom");
+	int room = SPTest_CreateEntity("func_respawnroom");
 	StoreToAddress(GetEntityAddress(room) + view_as<Address>(16), 2, NumberType_Int32);
 	float point[3] = {1.0, 2.0, 3.0};
 	any within;
-	AssertEquals(MRES_Supercede, CallDetour("PointIsWithin", within, room, point));
-	Assert(within);
+	SPTest_AssertEquals(MRES_Supercede, SPTest_CallDetour("PointIsWithin", within, room, point));
+	SPTest_Assert(within);
 }
 `, `{"gameRoot": "."}`)
 	gamedata := `"Games" { "tf" {
@@ -251,7 +251,7 @@ public void Test_Detour()
 func TestTestNatives_SetGameRootLetsATestRemoveTheConfig(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void BeforePluginStart() { SetGameRoot("missing"); }
+public void BeforePluginStart() { SPTest_SetGameRoot("missing"); }
 public void OnPluginStart()
 {
 	char path[PLATFORM_MAX_PATH];
@@ -259,7 +259,7 @@ public void OnPluginStart()
 	KeyValues kv = new KeyValues("EngiPVE");
 	if (!kv.ImportFromFile(path)) SetFailState("could not read %s", "configs/engipve.cfg");
 }
-public void Test_FailsWithoutItsConfig() { AssertFailState("could not read configs/engipve.cfg"); }
+public void Test_FailsWithoutItsConfig() { SPTest_AssertFailState("could not read configs/engipve.cfg"); }
 `, `{"gameRoot": "."}`)
 	suite, err := Compile(path)
 	if err != nil {
@@ -274,9 +274,9 @@ public void Test_FailsWithoutItsConfig() { AssertFailState("could not read confi
 func TestTestNatives_NewAssertionsFailWithWhatTheyExpected(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_EntityInput() { AssertEntityInput(CreateEntity("team_round_timer"), "SetTime", "42"); }
-public void Test_Called() { AssertCalled("SDKCall"); }
-public void Test_Detour() { any value; CallDetour("Missing", value); }
+public void Test_EntityInput() { SPTest_AssertEntityInput(SPTest_CreateEntity("team_round_timer"), "SetTime", "42"); }
+public void Test_Called() { SPTest_AssertCalled("SDKCall"); }
+public void Test_Detour() { any value; SPTest_CallDetour("Missing", value); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -328,37 +328,37 @@ bool Fake_SetGameDescription(const char[] description)
 
 public void BeforePluginStart()
 {
-	StubNative("SteamWorks_IsConnected", true);
-	MockNative("SteamWorks_GetPublicIP", Fake_GetPublicIP);
-	MockNative("SteamWorks_SetGameDescription", Fake_SetGameDescription);
-	SpyNative("strcopy");
+	SPTest_StubNative("SteamWorks_IsConnected", true);
+	SPTest_MockNative("SteamWorks_GetPublicIP", Fake_GetPublicIP);
+	SPTest_MockNative("SteamWorks_SetGameDescription", Fake_SetGameDescription);
+	SPTest_SpyNative("strcopy");
 }
 
 public void Test_Doubles()
 {
-	AssertEquals(127, g_Ip[0]);
-	AssertEquals(1, g_Ip[3]);
-	AssertStrEquals("Testing", g_Description);
-	AssertNativeCalled("SteamWorks_IsConnected", 1);
-	AssertNativeCalled("SteamWorks_SetGameDescription");
-	AssertNativeCalled("strcopy", 1);
-	AssertEquals(1, NativeCalls("SteamWorks_GetPublicIP"));
+	SPTest_AssertEquals(127, g_Ip[0]);
+	SPTest_AssertEquals(1, g_Ip[3]);
+	SPTest_AssertStrEquals("Testing", g_Description);
+	SPTest_AssertNativeCalled("SteamWorks_IsConnected", 1);
+	SPTest_AssertNativeCalled("SteamWorks_SetGameDescription");
+	SPTest_AssertNativeCalled("strcopy", 1);
+	SPTest_AssertEquals(1, SPTest_NativeCalls("SteamWorks_GetPublicIP"));
 }
 
 public void Test_StubDefaultsToZero()
 {
-	StubNative("SteamWorks_IsConnected");
-	Assert(!SteamWorks_IsConnected());
+	SPTest_StubNative("SteamWorks_IsConnected");
+	SPTest_Assert(!SteamWorks_IsConnected());
 }
 
-public void Test_NotCalledFails() { AssertNativeNotCalled("SteamWorks_IsConnected"); }
-public void Test_CalledTimesFails() { AssertNativeCalled("SteamWorks_IsConnected", 3); }
-public void Test_UnknownNative() { StubNative("SteamWorks_Misspelt"); }
-public void Test_UncountedNative() { NativeCalls("AssertEquals"); }
-bool Fake_Fails(const char[] description) { Fail("no description expected"); return false; }
+public void Test_NotCalledFails() { SPTest_AssertNativeNotCalled("SteamWorks_IsConnected"); }
+public void Test_CalledTimesFails() { SPTest_AssertNativeCalled("SteamWorks_IsConnected", 3); }
+public void Test_UnknownNative() { SPTest_StubNative("SteamWorks_Misspelt"); }
+public void Test_UncountedNative() { SPTest_NativeCalls("SPTest_AssertEquals"); }
+bool Fake_Fails(const char[] description) { SPTest_Fail("no description expected"); return false; }
 public void Test_FakeFailureFailsTheTest()
 {
-	MockNative("SteamWorks_SetGameDescription", Fake_Fails);
+	SPTest_MockNative("SteamWorks_SetGameDescription", Fake_Fails);
 	SteamWorks_SetGameDescription("x");
 }
 `, "")
@@ -376,7 +376,7 @@ public void Test_FakeFailureFailsTheTest()
 		"Test_NotCalledFails":          "expected SteamWorks_IsConnected not to be called, got 1 calls",
 		"Test_CalledTimesFails":        "expected SteamWorks_IsConnected to be called 3 times, got 1",
 		"Test_UnknownNative":           `the plugin does not use a native called "SteamWorks_Misspelt"`,
-		"Test_UncountedNative":         "calls to AssertEquals are not counted",
+		"Test_UncountedNative":         "calls to SPTest_AssertEquals are not counted",
 		"Test_FakeFailureFailsTheTest": "no description expected",
 	}
 	for name, message := range want {
@@ -391,7 +391,7 @@ func TestTestNatives_SpyNativeFailsForAnUnimplementedNative(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
 native void Connect_Unbound();
-public void Test_Spy() { SpyNative("Connect_Unbound"); Connect_Unbound(); }
+public void Test_Spy() { SPTest_SpyNative("Connect_Unbound"); Connect_Unbound(); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -412,9 +412,9 @@ native int Used();
 int Fake() { return 5; }
 public void Test_IfUsed()
 {
-	Assert(MockNativeIfUsed("Used", Fake));
-	Assert(!MockNativeIfUsed("Unused", Fake));
-	AssertEquals(5, Used());
+	SPTest_Assert(SPTest_MockNativeIfUsed("Used", Fake));
+	SPTest_Assert(!SPTest_MockNativeIfUsed("Unused", Fake));
+	SPTest_AssertEquals(5, Used());
 }
 `, "")
 	suite, err := Compile(path)
@@ -432,8 +432,8 @@ func TestTestNatives_AddLibraryMakesLibraryExistTrue(t *testing.T) {
 #include <sptest>
 bool g_Loaded;
 public void OnPluginStart() { g_Loaded = LibraryExists("SteamWorks"); }
-public void BeforePluginStart() { AddLibrary("SteamWorks"); }
-public void Test_Library() { Assert(g_Loaded); }
+public void BeforePluginStart() { SPTest_AddLibrary("SteamWorks"); }
+public void Test_Library() { SPTest_Assert(g_Loaded); }
 `, "")
 	suite, err := Compile(path)
 	if err != nil {
@@ -486,29 +486,29 @@ public void OnClientPutInServer(int client)
 public void BeforePluginStart()
 {
 	TF2EconFake_DefineItem(9, "tf_weapon_shotgun", 1, "Engineer's Shotgun");
-	DefineItem(9, 0);
+	SPTest_DefineItem(9, 0);
 	TF2AttribFake_DefineAttribute(2025, "killstreak tier");
 }
 
 public void Test_Fakes()
 {
-	int client = ConnectClient("Engie");
+	int client = SPTest_ConnectClient("Engie");
 	int weapon = GetPlayerWeaponSlot(client, 0);
 
 	char classname[64];
 	GetEntityClassname(weapon, classname, sizeof(classname));
-	AssertStrEquals("tf_weapon_shotgun_primary", classname);
-	AssertEquals(6, GetEntProp(weapon, Prop_Send, "m_iEntityQuality"));
-	AssertEquals(client, GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity"));
+	SPTest_AssertStrEquals("tf_weapon_shotgun_primary", classname);
+	SPTest_AssertEquals(6, GetEntProp(weapon, Prop_Send, "m_iEntityQuality"));
+	SPTest_AssertEquals(client, GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity"));
 
 	float value;
-	Assert(TF2ItemsFake_GetAttribute(weapon, 2025, value));
-	AssertFloatEquals(3.0, value);
+	SPTest_Assert(TF2ItemsFake_GetAttribute(weapon, 2025, value));
+	SPTest_AssertFloatEquals(3.0, value);
 
-	AssertFloatEquals(3.0, TF2AttribFake_Get(weapon, "damage bonus"));
-	AssertFloatEquals(3.0, TF2AttribFake_Get(weapon, "Killstreak Tier"));
-	Assert(!TF2AttribFake_Has(weapon, "missing"));
-	AssertNativeCalled("TF2Items_GiveNamedItem", 1);
+	SPTest_AssertFloatEquals(3.0, TF2AttribFake_Get(weapon, "damage bonus"));
+	SPTest_AssertFloatEquals(3.0, TF2AttribFake_Get(weapon, "Killstreak Tier"));
+	SPTest_Assert(!TF2AttribFake_Has(weapon, "missing"));
+	SPTest_AssertNativeCalled("TF2Items_GiveNamedItem", 1);
 }
 
 public void Test_BadAddressRaisesAnError()

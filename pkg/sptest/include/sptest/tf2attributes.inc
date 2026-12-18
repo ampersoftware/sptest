@@ -14,7 +14,7 @@
  * once the test links the two with TF2AttribFake_DefineAttribute. Natives
  * that depend on the game's attribute classes or schema (TF2Attrib_HookValue*,
  * TF2Attrib_GetStaticAttribs, TF2Attrib_GetSOCAttribs, ...) are not faked:
- * a plugin that calls one fails naming it, and the test can MockNative it.
+ * a plugin that calls one fails naming it, and the test can SPTest_MockNative it.
  */
 
 #if defined _sptest_tf2attributes_included
@@ -299,24 +299,24 @@ public void __sptest_setup_tf2attributes()
 {
 	g_SptestTF2Attributes = new ArrayList(sizeof(SptestTF2Attribute));
 	g_SptestTF2AttributeNames = new ArrayList(sizeof(SptestTF2AttributeName));
-	AddLibrary("tf2attributes");
+	SPTest_AddLibrary("tf2attributes");
 
-	MockNativeIfUsed("TF2Attrib_SetByName", SptestTF2Attrib_SetByName);
-	MockNativeIfUsed("TF2Attrib_SetByDefIndex", SptestTF2Attrib_SetByDefIndex);
-	MockNativeIfUsed("TF2Attrib_SetFromStringValue", SptestTF2Attrib_SetFromStringValue);
-	MockNativeIfUsed("TF2Attrib_GetByName", SptestTF2Attrib_GetByName);
-	MockNativeIfUsed("TF2Attrib_GetByDefIndex", SptestTF2Attrib_GetByDefIndex);
-	MockNativeIfUsed("TF2Attrib_RemoveByName", SptestTF2Attrib_RemoveByName);
-	MockNativeIfUsed("TF2Attrib_RemoveByDefIndex", SptestTF2Attrib_RemoveByDefIndex);
-	MockNativeIfUsed("TF2Attrib_RemoveAll", SptestTF2Attrib_RemoveAll);
-	MockNativeIfUsed("TF2Attrib_ClearCache", SptestTF2Attrib_ClearCache);
-	MockNativeIfUsed("TF2Attrib_SetDefIndex", SptestTF2Attrib_SetDefIndex);
-	MockNativeIfUsed("TF2Attrib_GetDefIndex", SptestTF2Attrib_GetDefIndex);
-	MockNativeIfUsed("TF2Attrib_SetValue", SptestTF2Attrib_SetValue);
-	MockNativeIfUsed("TF2Attrib_GetValue", SptestTF2Attrib_GetValue);
-	MockNativeIfUsed("TF2Attrib_ListDefIndices", SptestTF2Attrib_ListDefIndices);
-	MockNativeIfUsed("TF2Attrib_IsValidAttributeName", SptestTF2Attrib_IsValidAttributeName);
-	MockNativeIfUsed("TF2Attrib_AddCustomPlayerAttribute", SptestTF2Attrib_AddCustomPlayerAttribute);
-	MockNativeIfUsed("TF2Attrib_RemoveCustomPlayerAttribute", SptestTF2Attrib_RemoveCustomPlayerAttribute);
-	MockNativeIfUsed("TF2Attrib_IsReady", SptestTF2Attrib_IsReady);
+	SPTest_MockNativeIfUsed("TF2Attrib_SetByName", SptestTF2Attrib_SetByName);
+	SPTest_MockNativeIfUsed("TF2Attrib_SetByDefIndex", SptestTF2Attrib_SetByDefIndex);
+	SPTest_MockNativeIfUsed("TF2Attrib_SetFromStringValue", SptestTF2Attrib_SetFromStringValue);
+	SPTest_MockNativeIfUsed("TF2Attrib_GetByName", SptestTF2Attrib_GetByName);
+	SPTest_MockNativeIfUsed("TF2Attrib_GetByDefIndex", SptestTF2Attrib_GetByDefIndex);
+	SPTest_MockNativeIfUsed("TF2Attrib_RemoveByName", SptestTF2Attrib_RemoveByName);
+	SPTest_MockNativeIfUsed("TF2Attrib_RemoveByDefIndex", SptestTF2Attrib_RemoveByDefIndex);
+	SPTest_MockNativeIfUsed("TF2Attrib_RemoveAll", SptestTF2Attrib_RemoveAll);
+	SPTest_MockNativeIfUsed("TF2Attrib_ClearCache", SptestTF2Attrib_ClearCache);
+	SPTest_MockNativeIfUsed("TF2Attrib_SetDefIndex", SptestTF2Attrib_SetDefIndex);
+	SPTest_MockNativeIfUsed("TF2Attrib_GetDefIndex", SptestTF2Attrib_GetDefIndex);
+	SPTest_MockNativeIfUsed("TF2Attrib_SetValue", SptestTF2Attrib_SetValue);
+	SPTest_MockNativeIfUsed("TF2Attrib_GetValue", SptestTF2Attrib_GetValue);
+	SPTest_MockNativeIfUsed("TF2Attrib_ListDefIndices", SptestTF2Attrib_ListDefIndices);
+	SPTest_MockNativeIfUsed("TF2Attrib_IsValidAttributeName", SptestTF2Attrib_IsValidAttributeName);
+	SPTest_MockNativeIfUsed("TF2Attrib_AddCustomPlayerAttribute", SptestTF2Attrib_AddCustomPlayerAttribute);
+	SPTest_MockNativeIfUsed("TF2Attrib_RemoveCustomPlayerAttribute", SptestTF2Attrib_RemoveCustomPlayerAttribute);
+	SPTest_MockNativeIfUsed("TF2Attrib_IsReady", SptestTF2Attrib_IsReady);
 }

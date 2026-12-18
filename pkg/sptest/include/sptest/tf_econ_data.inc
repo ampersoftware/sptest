@@ -13,7 +13,7 @@
  * and the "tf_econ_data" library exists. TF2Econ_TranslateWeaponEntForClass
  * knows the game's multi-class weapons. Natives that need more of the schema
  * than items (attributes, qualities, rarities, particles, addresses) are not
- * faked: a plugin that calls one fails naming it, and the test can MockNative
+ * faked: a plugin that calls one fails naming it, and the test can SPTest_MockNative
  * it.
  */
 
@@ -44,7 +44,7 @@ static ArrayList g_SptestTF2EconItems;
 /**
  * Adds an item to the fake schema. loadoutSlot is the item's loadout slot
  * for every class (TF2Econ_GetItemLoadoutSlot), not its weapon slot: call
- * DefineItem for the slot EquipPlayerWeapon puts it in.
+ * SPTest_DefineItem for the slot EquipPlayerWeapon puts it in.
  */
 stock void TF2EconFake_DefineItem(int itemdef, const char[] classname, int loadoutSlot = -1,
 		const char[] name = "", int quality = 0, int minLevel = 1, int maxLevel = 1)
@@ -183,16 +183,16 @@ static bool SptestTF2Econ_TranslateWeaponEntForClass(char[] className, int maxle
 public void __sptest_setup_tf_econ_data()
 {
 	g_SptestTF2EconItems = new ArrayList(sizeof(SptestTF2EconItem));
-	AddLibrary("tf_econ_data");
+	SPTest_AddLibrary("tf_econ_data");
 
-	MockNativeIfUsed("TF2Econ_IsValidItemDefinition", SptestTF2Econ_IsValidItemDefinition);
-	MockNativeIfUsed("TF2Econ_IsValidDefinitionIndex", SptestTF2Econ_IsValidItemDefinition);
-	MockNativeIfUsed("TF2Econ_GetItemName", SptestTF2Econ_GetItemName);
-	MockNativeIfUsed("TF2Econ_GetItemClassName", SptestTF2Econ_GetItemClassName);
-	MockNativeIfUsed("TF2Econ_GetItemLoadoutSlot", SptestTF2Econ_GetItemLoadoutSlot);
-	MockNativeIfUsed("TF2Econ_GetItemSlot", SptestTF2Econ_GetItemLoadoutSlot);
-	MockNativeIfUsed("TF2Econ_GetItemDefaultLoadoutSlot", SptestTF2Econ_GetItemDefaultLoadoutSlot);
-	MockNativeIfUsed("TF2Econ_GetItemLevelRange", SptestTF2Econ_GetItemLevelRange);
-	MockNativeIfUsed("TF2Econ_GetItemQuality", SptestTF2Econ_GetItemQuality);
-	MockNativeIfUsed("TF2Econ_TranslateWeaponEntForClass", SptestTF2Econ_TranslateWeaponEntForClass);
+	SPTest_MockNativeIfUsed("TF2Econ_IsValidItemDefinition", SptestTF2Econ_IsValidItemDefinition);
+	SPTest_MockNativeIfUsed("TF2Econ_IsValidDefinitionIndex", SptestTF2Econ_IsValidItemDefinition);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemName", SptestTF2Econ_GetItemName);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemClassName", SptestTF2Econ_GetItemClassName);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemLoadoutSlot", SptestTF2Econ_GetItemLoadoutSlot);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemSlot", SptestTF2Econ_GetItemLoadoutSlot);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemDefaultLoadoutSlot", SptestTF2Econ_GetItemDefaultLoadoutSlot);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemLevelRange", SptestTF2Econ_GetItemLevelRange);
+	SPTest_MockNativeIfUsed("TF2Econ_GetItemQuality", SptestTF2Econ_GetItemQuality);
+	SPTest_MockNativeIfUsed("TF2Econ_TranslateWeaponEntForClass", SptestTF2Econ_TranslateWeaponEntForClass);
 }

@@ -15,10 +15,10 @@ That is the cue to stand in for it. Never change the plugin, `#undef` the native
 
 | You need | Use |
 | --- | --- |
-| The native to just return a constant | `StubNative("Name", value)` |
-| It to read arguments, write by-ref/array/string outputs, or return a computed value | `MockNative("Name", Fake_Name)` |
-| To count calls to a native the server already implements, keeping its behaviour | `SpyNative("Name")` |
-| `LibraryExists("name")` to be true | `AddLibrary("name")` |
+| The native to just return a constant | `SPTest_StubNative("Name", value)` |
+| It to read arguments, write by-ref/array/string outputs, or return a computed value | `SPTest_MockNative("Name", Fake_Name)` |
+| To count calls to a native the server already implements, keeping its behaviour | `SPTest_SpyNative("Name")` |
+| `LibraryExists("name")` to be true | `SPTest_AddLibrary("name")` |
 | A whole TF2 extension | `#include <sptest/tf2attributes>`, `<sptest/tf_econ_data>`, `<sptest/tf2items>` |
 
 All of them last for the current test only. Put them in `BeforePluginStart` when `OnPluginStart` (or `OnMapStart`,
@@ -28,7 +28,7 @@ typos.
 
 Doubles also work on natives the server does implement, to override its behaviour for one test.
 
-## MockNative
+## SPTest_MockNative
 
 Declare the fake with the native's exact parameters and return type. The plugin and test share memory, so the fake
 reads strings/arrays and writes by-reference arguments exactly as the real native would:
@@ -50,14 +50,14 @@ int Fake_GetUserMessage(int client, char[] buffer, int maxlen)
 
 public void BeforePluginStart()
 {
-    MockNative("SteamWorks_GetPublicIP", Fake_GetPublicIP);
-    StubNative("SteamWorks_IsConnected", true);
+    SPTest_MockNative("SteamWorks_GetPublicIP", Fake_GetPublicIP);
+    SPTest_StubNative("SteamWorks_IsConnected", true);
 }
 
 public void Test_AnnouncesTheAddress()
 {
-    AssertOutputContains("127.0.0.1");
-    AssertNativeCalled("SteamWorks_GetPublicIP", 1);
+    SPTest_AssertOutputContains("127.0.0.1");
+    SPTest_AssertNativeCalled("SteamWorks_GetPublicIP", 1);
 }
 ```
 
@@ -81,15 +81,15 @@ Methodmap natives are named `Type.Method` (e.g. `ArrayList.Push`), property acce
 ## Counting calls
 
 ```sourcepawn
-SpyNative("PrintToChat");                       // keeps printing, counts
-RunCommand(client, "sm_spam");
-AssertNativeCalled("PrintToChat", 3);           // exactly 3; -1 (default) = at least once
-AssertNativeNotCalled("KickClient");            // must be mocked/stubbed/spied first
-int n = NativeCalls("PrintToChat");
+SPTest_SpyNative("PrintToChat");                       // keeps printing, counts
+SPTest_RunCommand(client, "sm_spam");
+SPTest_AssertNativeCalled("PrintToChat", 3);           // exactly 3; -1 (default) = at least once
+SPTest_AssertNativeNotCalled("KickClient");            // must be mocked/stubbed/spied first
+int n = SPTest_NativeCalls("PrintToChat");
 ```
 
 For natives the server *records* (SDKCall, ClientCommand, ChangeClientTeam, KickClient, EquipPlayerWeapon,
-TF2_RespawnPlayer, ...) prefer `AssertCalled("KickClient(2")` / `CountCalls(...)` — no spy needed, and arguments are
+TF2_RespawnPlayer, ...) prefer `SPTest_AssertCalled("KickClient(2")` / `SPTest_CountCalls(...)` — no spy needed, and arguments are
 checked too.
 
 ## Bundled fakes
@@ -110,13 +110,13 @@ Helpers they add for tests:
 - **tf2attributes**: `TF2AttribFake_DefineAttribute(defIndex, name)` links a name and index (once any is defined,
   `TF2Attrib_IsValidAttributeName` accepts only defined names); `TF2AttribFake_Has(entity, name)`;
   `TF2AttribFake_Get(entity, name, fallback = 0.0)`. Natives needing game attribute classes or schema
-  (`TF2Attrib_HookValue*`, `TF2Attrib_GetStaticAttribs`, `TF2Attrib_GetSOCAttribs`, ...) are not faked — `MockNative` them.
+  (`TF2Attrib_HookValue*`, `TF2Attrib_GetStaticAttribs`, `TF2Attrib_GetSOCAttribs`, ...) are not faked — `SPTest_MockNative` them.
 - **tf_econ_data**: `TF2EconFake_DefineItem(itemdef, classname, loadoutSlot = -1, name, ...)` adds a schema item
-  (`loadoutSlot` is the loadout slot for `TF2Econ_GetItemLoadoutSlot`; call `DefineItem(itemdef, slot)` too for the
+  (`loadoutSlot` is the loadout slot for `TF2Econ_GetItemLoadoutSlot`; call `SPTest_DefineItem(itemdef, slot)` too for the
   weapon slot `EquipPlayerWeapon` uses). `TF2Econ_TranslateWeaponEntForClass` knows multi-class weapons. Attributes,
   qualities, rarities, particles and addresses are not faked.
 - **tf2items**: items are handles (`delete`/`CloseHandle` work); `TF2Items_GiveNamedItem` creates and spawns the entity
-  with def index, quality, level and owner, but doesn't equip it (`EquipPlayerWeapon` does, in the `DefineItem` slot).
+  with def index, quality, level and owner, but doesn't equip it (`EquipPlayerWeapon` does, in the `SPTest_DefineItem` slot).
   `TF2ItemsFake_GetAttribute(entity, attribute, float &value)` reads an attribute the item set. The
   `TF2Items_OnGiveNamedItem` forwards are the game's to fire: call the plugin's forward from the test to test it.
 
@@ -127,7 +127,7 @@ repository they are in `pkg/sptest/include/sptest/`.
 
 For an extension used across many test files, write an include the same way the bundled ones are written: declare a
 public named `__sptest_setup_<name>`, which the runner calls before `BeforePluginStart` in every test, and in it
-`MockNativeIfUsed` each native (a plugin uses only some of them) and `AddLibrary` the library.
+`SPTest_MockNativeIfUsed` each native (a plugin uses only some of them) and `SPTest_AddLibrary` the library.
 
 ```sourcepawn
 // scripting/include/sptest_steamworks.inc
@@ -148,8 +148,8 @@ static bool SteamWorksFake_IsConnected() { return g_SteamWorksFakeConnected; }
 public void __sptest_setup_steamworks()
 {
     g_SteamWorksFakeConnected = true;
-    MockNativeIfUsed("SteamWorks_IsConnected", SteamWorksFake_IsConnected);
-    AddLibrary("SteamWorks");
+    SPTest_MockNativeIfUsed("SteamWorks_IsConnected", SteamWorksFake_IsConnected);
+    SPTest_AddLibrary("SteamWorks");
 }
 ```
 

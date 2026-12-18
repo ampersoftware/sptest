@@ -12,7 +12,7 @@
  * Items are real handles (delete and CloseHandle work), and the "TF2Items"
  * library exists. TF2Items_GiveNamedItem creates and spawns the item's entity
  * with its definition index, quality, level and owner set, but does not equip
- * it: EquipPlayerWeapon does that, in the slot DefineItem gives. The
+ * it: EquipPlayerWeapon does that, in the slot SPTest_DefineItem gives. The
  * TF2Items_OnGiveNamedItem forwards are the game's to fire, so they do not
  * run; a test calls the plugin's forward itself to test it.
  */
@@ -261,23 +261,23 @@ static int SptestTF2Items_GiveNamedItem(int client, Handle handle)
 public void __sptest_setup_tf2items()
 {
 	g_SptestTF2ItemsGiven = new ArrayList(sizeof(SptestTF2GivenAttribute));
-	AddLibrary("TF2Items");
+	SPTest_AddLibrary("TF2Items");
 
-	MockNativeIfUsed("TF2Items_CreateItem", SptestTF2Items_CreateItem);
-	MockNativeIfUsed("TF2Items_SetFlags", SptestTF2Items_SetFlags);
-	MockNativeIfUsed("TF2Items_SetClassname", SptestTF2Items_SetClassname);
-	MockNativeIfUsed("TF2Items_SetItemIndex", SptestTF2Items_SetItemIndex);
-	MockNativeIfUsed("TF2Items_SetQuality", SptestTF2Items_SetQuality);
-	MockNativeIfUsed("TF2Items_SetLevel", SptestTF2Items_SetLevel);
-	MockNativeIfUsed("TF2Items_SetNumAttributes", SptestTF2Items_SetNumAttributes);
-	MockNativeIfUsed("TF2Items_SetAttribute", SptestTF2Items_SetAttribute);
-	MockNativeIfUsed("TF2Items_GetFlags", SptestTF2Items_GetFlags);
-	MockNativeIfUsed("TF2Items_GetClassname", SptestTF2Items_GetClassname);
-	MockNativeIfUsed("TF2Items_GetItemIndex", SptestTF2Items_GetItemIndex);
-	MockNativeIfUsed("TF2Items_GetQuality", SptestTF2Items_GetQuality);
-	MockNativeIfUsed("TF2Items_GetLevel", SptestTF2Items_GetLevel);
-	MockNativeIfUsed("TF2Items_GetNumAttributes", SptestTF2Items_GetNumAttributes);
-	MockNativeIfUsed("TF2Items_GetAttributeId", SptestTF2Items_GetAttributeId);
-	MockNativeIfUsed("TF2Items_GetAttributeValue", SptestTF2Items_GetAttributeValue);
-	MockNativeIfUsed("TF2Items_GiveNamedItem", SptestTF2Items_GiveNamedItem);
+	SPTest_MockNativeIfUsed("TF2Items_CreateItem", SptestTF2Items_CreateItem);
+	SPTest_MockNativeIfUsed("TF2Items_SetFlags", SptestTF2Items_SetFlags);
+	SPTest_MockNativeIfUsed("TF2Items_SetClassname", SptestTF2Items_SetClassname);
+	SPTest_MockNativeIfUsed("TF2Items_SetItemIndex", SptestTF2Items_SetItemIndex);
+	SPTest_MockNativeIfUsed("TF2Items_SetQuality", SptestTF2Items_SetQuality);
+	SPTest_MockNativeIfUsed("TF2Items_SetLevel", SptestTF2Items_SetLevel);
+	SPTest_MockNativeIfUsed("TF2Items_SetNumAttributes", SptestTF2Items_SetNumAttributes);
+	SPTest_MockNativeIfUsed("TF2Items_SetAttribute", SptestTF2Items_SetAttribute);
+	SPTest_MockNativeIfUsed("TF2Items_GetFlags", SptestTF2Items_GetFlags);
+	SPTest_MockNativeIfUsed("TF2Items_GetClassname", SptestTF2Items_GetClassname);
+	SPTest_MockNativeIfUsed("TF2Items_GetItemIndex", SptestTF2Items_GetItemIndex);
+	SPTest_MockNativeIfUsed("TF2Items_GetQuality", SptestTF2Items_GetQuality);
+	SPTest_MockNativeIfUsed("TF2Items_GetLevel", SptestTF2Items_GetLevel);
+	SPTest_MockNativeIfUsed("TF2Items_GetNumAttributes", SptestTF2Items_GetNumAttributes);
+	SPTest_MockNativeIfUsed("TF2Items_GetAttributeId", SptestTF2Items_GetAttributeId);
+	SPTest_MockNativeIfUsed("TF2Items_GetAttributeValue", SptestTF2Items_GetAttributeValue);
+	SPTest_MockNativeIfUsed("TF2Items_GiveNamedItem", SptestTF2Items_GiveNamedItem);
 }

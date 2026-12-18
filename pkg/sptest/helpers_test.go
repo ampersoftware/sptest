@@ -21,8 +21,8 @@ func TestCompile_FailsForAFileWithoutTests(t *testing.T) {
 func TestRunFile_RunsEveryTestAsASubtest(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>
-public void Test_One() { Assert(true); }
-public void Test_Two() { AssertEquals(2, 1 + 1); }
+public void Test_One() { SPTest_Assert(true); }
+public void Test_Two() { SPTest_AssertEquals(2, 1 + 1); }
 `, "")
 
 	RunFile(t, path)

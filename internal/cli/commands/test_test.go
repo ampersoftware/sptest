@@ -13,8 +13,8 @@ import (
 func TestNewTestCommand_ReportsEveryTestAndTheSummary(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plugin_test.sp")
 	source := `#include <sptest>
-public void Test_Passes() { Assert(true); }
-public void Test_Fails() { AssertEquals(1, 2, "numbers"); }
+public void Test_Passes() { SPTest_Assert(true); }
+public void Test_Fails() { SPTest_AssertEquals(1, 2, "numbers"); }
 `
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -35,9 +35,9 @@ public void Test_Fails() { AssertEquals(1, 2, "numbers"); }
 func TestNewTestCommand_ReportsWarningsWithoutFailing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plugin_test.sp")
 	source := `#include <sptest>
-public void Test_Passes() { Assert(true); }
+public void Test_Passes() { SPTest_Assert(true); }
 public void Test_AssertsNothing() {}
-public void Test_Warns() { Warn("no bots to check"); Assert(true); }
+public void Test_Warns() { SPTest_Warn("no bots to check"); SPTest_Assert(true); }
 `
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -58,8 +58,8 @@ public void Test_Warns() { Warn("no bots to check"); Assert(true); }
 func TestNewTestCommand_ShowsSkippedTestsWithTheirReason(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plugin_test.sp")
 	source := `#include <sptest>
-public void Test_Passes() { ExpectNoErrors(); }
-public void Test_Skips() { Skip("needs the %s gamedata", "tf2"); }
+public void Test_Passes() { SPTest_ExpectNoErrors(); }
+public void Test_Skips() { SPTest_Skip("needs the %s gamedata", "tf2"); }
 `
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -80,8 +80,8 @@ public void Test_Skips() { Skip("needs the %s gamedata", "tf2"); }
 func TestNewTestCommand_FiltersTestsByName(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plugin_test.sp")
 	source := `#include <sptest>
-public void Test_Passes() { Assert(true); }
-public void Test_Fails() { Fail("should not run"); }
+public void Test_Passes() { SPTest_Assert(true); }
+public void Test_Fails() { SPTest_Fail("should not run"); }
 `
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -146,8 +146,8 @@ func TestNewTestCommand_RejectsAFileNotEndingInTestSuffix(t *testing.T) {
 func TestNewTestCommand_RunsEveryTestFileAGlobMatches(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"first_test.sp":  "#include <sptest>\npublic void Test_First() { Assert(true); }\n",
-		"second_test.sp": "#include <sptest>\npublic void Test_Second() { Assert(true); }\n",
+		"first_test.sp":  "#include <sptest>\npublic void Test_First() { SPTest_Assert(true); }\n",
+		"second_test.sp": "#include <sptest>\npublic void Test_Second() { SPTest_Assert(true); }\n",
 		"helper.sp":      "this is not a test file and would not compile",
 	}
 	for name, source := range files {
@@ -181,9 +181,9 @@ func TestNewTestCommand_FindsTestFilesInADirectoryAndBelowIt(t *testing.T) {
 		}
 	}
 	files := map[string]string{
-		filepath.Join(dir, "top_test.sp"):      "#include <sptest>\npublic void Test_Top() { Assert(true); }\n",
-		filepath.Join(nested, "deep_test.sp"):  "#include <sptest>\npublic void Test_Deep() { Assert(true); }\n",
-		filepath.Join(hidden, "ghost_test.sp"): "#include <sptest>\npublic void Test_Ghost() { Assert(true); }\n",
+		filepath.Join(dir, "top_test.sp"):      "#include <sptest>\npublic void Test_Top() { SPTest_Assert(true); }\n",
+		filepath.Join(nested, "deep_test.sp"):  "#include <sptest>\npublic void Test_Deep() { SPTest_Assert(true); }\n",
+		filepath.Join(hidden, "ghost_test.sp"): "#include <sptest>\npublic void Test_Ghost() { SPTest_Assert(true); }\n",
 	}
 	for path, source := range files {
 		if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
@@ -210,7 +210,7 @@ func TestNewTestCommand_ShowsCoverageAndWritesTheLCOVProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "plugin_test.sp")
-	source := "#include \"plugin.sp\"\n#include <sptest>\npublic void Test_Small() { AssertEquals(1, Classify(3)); }\n"
+	source := "#include \"plugin.sp\"\n#include <sptest>\npublic void Test_Small() { SPTest_AssertEquals(1, Classify(3)); }\n"
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

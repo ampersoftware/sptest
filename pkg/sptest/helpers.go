@@ -169,7 +169,7 @@ func WithServerOption(opts ...sourcemod.Option) Option {
 // replacing the fake server's own binding. It stands in for natives of
 // extensions and other plugins the server does not model (SteamWorks,
 // Connect, a library plugin's API), or overrides one it does. In a SourcePawn
-// test file, MockNative and StubNative do the same from the test.
+// test file, SPTest_MockNative and SPTest_StubNative do the same from the test.
 func WithNative(name string, fn vm.NativeFunc) Option {
 	return func(c *config) {
 		c.natives[name] = fn

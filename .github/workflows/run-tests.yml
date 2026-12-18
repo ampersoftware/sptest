@@ -2,10 +2,10 @@ name: Tests
 
 on:
   pull_request:
-    paths-ignore: [ 'editors/**', '.github/workflows/vscode-extension.yml', '.github/workflows/publish-vscode.yml' ]
+    paths-ignore: [ 'editors/**', '.github/workflows/vscode-extension.yml' ]
   push:
     branches: [ main ]
-    paths-ignore: [ 'editors/**', '.github/workflows/vscode-extension.yml', '.github/workflows/publish-vscode.yml' ]
+    paths-ignore: [ 'editors/**', '.github/workflows/vscode-extension.yml' ]
   workflow_call:
 
 permissions:

@@ -64,9 +64,3 @@ notes. Publishing runs the tests, then [GoReleaser](https://goreleaser.com) ([`.
 builds `sptest` for Linux, Windows and macOS (amd64 and arm64) and attaches the archives and `checksums.txt` to the
 release, and its notes are added to [`CHANGELOG.md`](CHANGELOG.md). To try the build locally, run
 `goreleaser release --snapshot --clean`.
-
-The VS Code extension is released on its own. Bump `version` in `editors/vscode/package.json`, add the release to
-`editors/vscode/CHANGELOG.md`, and push a `vscode-v` tag for that version, such as `vscode-v0.2.0`.
-[`publish-vscode.yml`](.github/workflows/publish-vscode.yml) then runs the extension's checks, publishes it to the
-Visual Studio Marketplace and Open VSX (with the `VSCE_PAT` and `OVSX_PAT` secrets), and creates a GitHub release
-with the `.vsix` that is not marked as the latest release.

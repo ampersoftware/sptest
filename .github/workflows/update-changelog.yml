@@ -11,8 +11,6 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # The VS Code extension keeps its own changelog in editors/vscode.
-    if: ${{ !startsWith(github.event.release.tag_name, 'vscode-v') }}
 
     steps:
       - name: Checkout code

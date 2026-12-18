@@ -11,11 +11,9 @@ concurrency:
 permissions:
   contents: read
 
-# Releases tagged vscode-v* are the VS Code extension's (see publish-vscode.yml), not sptest's.
 jobs:
   tests:
     name: Tests
-    if: ${{ !startsWith(github.event.release.tag_name, 'vscode-v') }}
     uses: ./.github/workflows/run-tests.yml
 
   publish:

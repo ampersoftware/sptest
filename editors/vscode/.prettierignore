@@ -1,6 +1,0 @@
-out/
-node_modules/
-*.vsix
-package-lock.json
-CHANGELOG.md
-.vscode-test/

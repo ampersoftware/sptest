@@ -1,92 +1,90 @@
 {
-  "name": "sptest",
-  "displayName": "sptest",
-  "description": "Run sptest's SourcePawn tests for SourceMod plugins from the Test Explorer, with failures and coverage in the editor.",
-  "version": "0.1.0",
-  "publisher": "ampersoftware",
-  "license": "MIT",
-  "icon": "icon.png",
-  "homepage": "https://github.com/ampersoftware/sptest/tree/main/editors/vscode#readme",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/ampersoftware/sptest.git",
-    "directory": "editors/vscode"
-  },
-  "bugs": {
-    "url": "https://github.com/ampersoftware/sptest/issues"
-  },
-  "engines": {
-    "vscode": "^1.93.0"
-  },
-  "categories": [
-    "Testing"
-  ],
-  "keywords": [
-    "sourcemod",
-    "sourcepawn",
-    "test",
-    "coverage"
-  ],
-  "activationEvents": [
-    "workspaceContains:**/*_test.sp"
-  ],
-  "main": "./out/src/extension.js",
-  "contributes": {
-    "commands": [
-      {
-        "command": "sptest.writeInclude",
-        "title": "Write sptest.inc for Editor Support",
-        "category": "sptest"
-      }
+    "name": "sptest",
+    "displayName": "sptest",
+    "version": "0.1.0",
+    "description": "Run sptest's SourcePawn tests for SourceMod plugins from the Test Explorer, with failures and coverage in the editor.",
+    "categories": [
+        "Testing"
     ],
-    "configuration": {
-      "title": "sptest",
-      "properties": {
-        "sptest.path": {
-          "type": "string",
-          "default": "sptest",
-          "markdownDescription": "The `sptest` binary to run: a name to look up on `PATH` or an absolute path. Install it with `go install github.com/ampersoftware/sptest/cmd/sptest@latest` or from the [releases](https://github.com/ampersoftware/sptest/releases).",
-          "scope": "machine-overridable"
-        },
-        "sptest.args": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "default": [],
-          "markdownDescription": "Extra arguments for `sptest test`, such as `[\"--sm\", \"1.12\"]` or `[\"--game-root\", \"addons/sourcemod\"]`. Settings that belong to the project are better kept in `sptest.json`.",
-          "scope": "resource"
-        },
-        "sptest.exclude": {
-          "type": "string",
-          "default": "**/{node_modules,.git}/**",
-          "markdownDescription": "A glob of files to leave out when looking for `*_test.sp` files.",
-          "scope": "resource"
+    "keywords": [
+        "coverage",
+        "sourcemod",
+        "sourcepawn",
+        "test"
+    ],
+    "homepage": "https://github.com/ampersoftware/sptest/tree/main/editors/vscode#readme",
+    "bugs": {
+        "url": "https://github.com/ampersoftware/sptest/issues"
+    },
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/ampersoftware/sptest.git",
+        "directory": "editors/vscode"
+    },
+    "publisher": "ampersoftware",
+    "main": "./out/src/extension.js",
+    "scripts": {
+        "vscode:prepublish": "npm run assets && npm run compile",
+        "assets": "node -e \"const fs=require('fs');fs.copyFileSync('../../art/sptest_icon.png','icon.png');fs.copyFileSync('../../LICENSE','LICENSE')\"",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "lint": "oxlint --deny-warnings",
+        "format": "oxfmt",
+        "format:check": "oxfmt --check",
+        "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
+        "package": "vsce package",
+        "test:integration": "npm run compile && node out/test-integration/runTest.js"
+    },
+    "devDependencies": {
+        "@types/node": "^20.19.43",
+        "@types/vscode": "~1.93.0",
+        "@vscode/test-electron": "^4.0.0",
+        "@vscode/vsce": "^4.1.1",
+        "oxfmt": "^0.83.0",
+        "oxlint": "^1.98.0",
+        "typescript": "^6.0.3"
+    },
+    "contributes": {
+        "commands": [
+            {
+                "command": "sptest.writeInclude",
+                "title": "Write sptest.inc for Editor Support",
+                "category": "sptest"
+            }
+        ],
+        "configuration": {
+            "title": "sptest",
+            "properties": {
+                "sptest.path": {
+                    "type": "string",
+                    "default": "sptest",
+                    "markdownDescription": "The `sptest` binary to run: a name to look up on `PATH` or an absolute path. Install it with `go install github.com/ampersoftware/sptest/cmd/sptest@latest` or from the [releases](https://github.com/ampersoftware/sptest/releases).",
+                    "scope": "machine-overridable"
+                },
+                "sptest.args": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "markdownDescription": "Extra arguments for `sptest test`, such as `[\"--sm\", \"1.12\"]` or `[\"--game-root\", \"addons/sourcemod\"]`. Settings that belong to the project are better kept in `sptest.json`.",
+                    "scope": "resource"
+                },
+                "sptest.exclude": {
+                    "type": "string",
+                    "default": "**/{node_modules,.git}/**",
+                    "markdownDescription": "A glob of files to leave out when looking for `*_test.sp` files.",
+                    "scope": "resource"
+                }
+            }
         }
-      }
+    },
+    "activationEvents": [
+        "workspaceContains:**/*_test.sp"
+    ],
+    "icon": "icon.png",
+    "engines": {
+        "vscode": "^1.93.0"
     }
-  },
-  "scripts": {
-    "vscode:prepublish": "npm run assets && npm run compile",
-    "assets": "node -e \"const fs=require('fs');fs.copyFileSync('../../art/sptest_icon.png','icon.png');fs.copyFileSync('../../LICENSE','LICENSE')\"",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
-    "package": "vsce package",
-    "test:integration": "npm run compile && node out/test-integration/runTest.js"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/node": "^20.19.43",
-    "@types/vscode": "~1.93.0",
-    "@vscode/test-electron": "^4.0.0",
-    "@vscode/vsce": "^4.1.1",
-    "eslint": "^10.17.0",
-    "prettier": "^3.10.3",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0"
-  }
 }

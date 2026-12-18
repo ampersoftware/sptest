@@ -6,9 +6,8 @@ out/test/**
 **/*.ts
 go.mod
 tsconfig.json
-eslint.config.mjs
-.prettierrc.json
-.prettierignore
+.oxlintrc.json
+.oxfmtrc.json
 .gitignore
 node_modules/**
 test-integration/**

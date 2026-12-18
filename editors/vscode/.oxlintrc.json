@@ -1,0 +1,15 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": null,
+    "categories": {},
+    "rules": {
+        "eqeqeq": ["error", "always"],
+        "curly": ["error", "all"],
+        "no-unused-vars": ["error", { "argsIgnorePattern": "^_" }]
+    },
+    "env": {
+        "builtin": true
+    },
+    "globals": {},
+    "ignorePatterns": ["out/", ".vscode-test/", "*.vsix"]
+}

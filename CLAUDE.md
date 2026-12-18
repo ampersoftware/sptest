@@ -60,7 +60,7 @@ it), so only the first run needs network access.
 - `editors/vscode` — the VS Code extension. It runs `sptest test --json` (one process per test file) and reads the
   events `internal/cli/commands/test_event.go` documents; `src/events.ts` mirrors them, so change both together. Its
   `go.mod` keeps it out of the Go module, and the project rules below are for the Go code: the extension follows its
-  ESLint and Prettier config. `discovery.ts`, `events.ts`, `command.ts` and `collector.ts` must not import `vscode`, so
+  oxlint and oxfmt config. `discovery.ts`, `events.ts`, `command.ts` and `collector.ts` must not import `vscode`, so
   `npm test` can run them under plain Node.
 - `internal/console`, `internal/cli` � the CLI, after nodex-agent's console package: cobra + fang commands built with
   `console.NewCommand(name, handler)`, Laravel-style `Components` for output, one `NewXCommand()` per file in

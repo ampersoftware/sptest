@@ -22,6 +22,10 @@
 
 ---
 
+> [!WARNING]
+> sptest is in beta. Its behaviour and APIs may change between releases, and the fake server does not yet model
+> everything a real SourceMod server does. Do not rely on it in production.
+
 ## Installing
 
 ```shell

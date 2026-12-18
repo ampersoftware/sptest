@@ -1,0 +1,162 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      matrix:
+        go: [ '1.27' ]
+
+    name: Lint (Go ${{ matrix.go }})
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Verify dependencies
+        run: go mod verify
+
+      - name: Check go.mod is tidy
+        run: go mod tidy -diff
+
+      - name: Check formatting
+        run: |
+          if [ -n "$(gofmt -l -s .)" ]; then
+            echo "::error::code is not formatted, run 'gofmt -w -s .'"
+            gofmt -l -s .
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Check the GoReleaser config
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: check
+
+      - name: Check for shadowed variables
+        run: |
+          OUTPUT="$(go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./... 2>&1 || true)"
+          if [ -n "$OUTPUT" ]; then
+            echo "::error::variables are shadowed"
+            echo "$OUTPUT"
+            exit 1
+          fi
+
+  tests:
+    runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        go: [ '1.27' ]
+        platform:
+          - name: Linux
+            os: ubuntu-latest
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-latest
+
+    name: Tests (${{ matrix.platform.name }}, Go ${{ matrix.go }})
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      # The tests compile plugins with SourceMod's spcomp, which sptest downloads on first use.
+      - name: Point the toolchain cache at the runner
+        shell: bash
+        run: echo "SPTEST_CACHE=${{ runner.temp }}/sptest-cache" >> "$GITHUB_ENV"
+
+      - name: Cache the SourceMod toolchain
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/sptest-cache
+          key: sptest-toolchain-${{ runner.os }}-1.12
+
+      - name: Fetch the SourceMod toolchain
+        run: go run ./cmd/sptest fetch 1.12
+
+      - name: Build
+        run: go build ./...
+
+      - name: Execute tests
+        shell: bash
+        run: go test -shuffle=on -covermode=atomic '-coverprofile=coverage.out' '-coverpkg=./pkg/...' ./...
+
+      - name: Report coverage
+        if: ${{ matrix.platform.os == 'ubuntu-latest' }}
+        run: go tool cover -func=coverage.out | tail -1
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        go: [ '1.27' ]
+        target:
+          - { os: linux, arch: amd64 }
+          - { os: linux, arch: arm64 }
+          - { os: windows, arch: amd64 }
+          - { os: windows, arch: arm64 }
+          - { os: darwin, arch: amd64 }
+          - { os: darwin, arch: arm64 }
+
+    name: Build (${{ matrix.target.os }}/${{ matrix.target.arch }}, Go ${{ matrix.go }})
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Build the release binary
+        env:
+          CGO_ENABLED: 0
+          GOOS: ${{ matrix.target.os }}
+          GOARCH: ${{ matrix.target.arch }}
+        run: go build -trimpath -o /dev/null ./cmd/sptest

@@ -1,0 +1,37 @@
+# GoReleaser builds the binaries for a release published on GitHub (see .github/workflows/publish.yml).
+# The release and its notes are written on GitHub; GoReleaser only adds the archives and checksums to it.
+version: 2
+
+project_name: sptest
+
+builds:
+  - id: sptest
+    main: ./cmd/sptest
+    binary: sptest
+    env:
+      - CGO_ENABLED=0
+    goos: [ linux, windows, darwin ]
+    goarch: [ amd64, arm64 ]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{ .Version }}
+
+archives:
+  - id: sptest
+    formats: [ tar.gz ]
+    format_overrides:
+      - goos: windows
+        formats: [ zip ]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# The release notes are GitHub's generated ones (.github/release.yml), so GoReleaser writes none.
+changelog:
+  disable: true
+
+release:
+  mode: keep-existing
+  prerelease: auto

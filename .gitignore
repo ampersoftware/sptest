@@ -38,3 +38,6 @@ go.work.sum
 
 # Compiled plugins
 *.smx
+
+# GoReleaser output
+/dist/

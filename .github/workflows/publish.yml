@@ -1,0 +1,74 @@
+name: Publish
+
+on:
+  release:
+    types: [ published ]
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/run-tests.yml
+
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: tests
+
+    permissions:
+      contents: write
+
+    strategy:
+      matrix:
+        go: [ '1.27' ]
+
+    name: Publish (Go ${{ matrix.go }})
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+
+      - name: Build for this runner
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: build --single-target --clean
+
+      - name: Verify the version is stamped
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          VERSION="${RELEASE_TAG#v}"
+          BINARY="$(find dist -type f -name sptest -path '*linux_amd64*' | head -1)"
+          REPORTED="$("$BINARY" --version | sed 's/\x1b\[[0-9;]*m//g' | sed -n 's/.*sptest version \([^[:space:]]*\).*/\1/p')"
+          if [ "$REPORTED" != "$VERSION" ]; then
+            echo "::error::version mismatch: $BINARY reports '$REPORTED', expected '$VERSION'"
+            exit 1
+          fi
+          echo "Verified $BINARY reports version $VERSION"
+
+      - name: Build and upload the release archives
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

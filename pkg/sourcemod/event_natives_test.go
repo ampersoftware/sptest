@@ -133,3 +133,33 @@ public void OnMapStart()
 		t.Errorf("open handles = %d, want %d (every event closed)", got, open)
 	}
 }
+
+func TestEventNatives_FireToClientIsRecordedAndKeepsTheEventOpen(t *testing.T) {
+	s := loadServer(t, `
+public void Send(int client)
+{
+	Event event = CreateEvent("player_death", true);
+	SetEventBroadcast(event, true);
+	char name[32];
+	GetEventName(event, name, sizeof(name));
+	event.FireToClient(client);
+	PrintToServer("%s %d", name, event.BroadcastDisabled);
+	event.Cancel();
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, _ := s.ConnectClient("Alice", ClientHuman, 0)
+
+	if _, err := s.plugin.InvokeName("Send", int32(client)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"player_death 1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got, want := s.Calls(), []string{`Event.FireToClient(1, "player_death")`}; !slices.Equal(got, want) {
+		t.Errorf("Calls() = %q, want %q", got, want)
+	}
+}

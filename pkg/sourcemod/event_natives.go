@@ -32,6 +32,8 @@ func (n *eventNatives) bindings() map[string]vm.NativeFunc {
 		"Event.SetBool":               n.set,
 		"Event.SetString":             n.setString,
 		"Event.GetName":               n.getName,
+		"GetEventName":                n.getName,
+		"Event.FireToClient":          n.fireToClient,
 		"GetEventInt":                 n.getInt,
 		"GetEventFloat":               n.getFloat,
 		"GetEventBool":                n.getBool,
@@ -47,6 +49,7 @@ func (n *eventNatives) bindings() map[string]vm.NativeFunc {
 		"CancelCreatedEvent":          n.cancel,
 		"Event.BroadcastDisabled.get": n.broadcastDisabled,
 		"Event.BroadcastDisabled.set": n.setBroadcastDisabled,
+		"SetEventBroadcast":           n.setBroadcastDisabled,
 	}
 }
 
@@ -207,5 +210,14 @@ func (n *eventNatives) defaultArg(c vm.Call, arg int) int32 {
 	if c.Count() >= arg {
 		return c.Arg(arg)
 	}
+	return 0
+}
+
+// FireToClient(int client) sends the event to one client's game, which the
+// fake records; the event stays open, unlike Fire.
+func (n *eventNatives) fireToClient(c vm.Call) int32 {
+	e := n.event(c)
+	cl := newClientNatives(n.s).inGame(c, 2)
+	n.s.record("Event.FireToClient", cl.index, e.name)
 	return 0
 }

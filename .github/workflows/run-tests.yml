@@ -54,7 +54,7 @@ jobs:
         run: go vet ./...
 
       - name: Check the GoReleaser config
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: '~> v2'
@@ -105,7 +105,7 @@ jobs:
         run: echo "SPTEST_CACHE=${{ runner.temp }}/sptest-cache" >> "$GITHUB_ENV"
 
       - name: Cache the SourceMod toolchain
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/sptest-cache
           key: sptest-toolchain-${{ runner.os }}-1.12

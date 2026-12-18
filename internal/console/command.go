@@ -3,9 +3,11 @@ package console
 import (
 	"context"
 	"errors"
+	"image/color"
 	"io"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/fang"
 	"github.com/spf13/cobra"
 )
@@ -36,12 +38,38 @@ func (c *command) Call(ctx context.Context, args ...string) error {
 		ctx,
 		cmd,
 		fang.WithoutVersion(),
+		fang.WithColorSchemeFunc(c.colorScheme),
 		fang.WithErrorHandler(func(w io.Writer, styles fang.Styles, err error) {
 			if !errors.Is(err, ErrFailure) {
 				fang.DefaultErrorHandler(w, styles, err)
 			}
 		}),
 	)
+}
+
+// colorScheme styles fang's help and errors in SourceMod's blue and yellow.
+func (c *command) colorScheme(lightDark lipgloss.LightDarkFunc) fang.ColorScheme {
+	base := lightDark(lipgloss.Color("#1a1a1a"), lipgloss.Color("#d4d4d4"))
+	blue := lightDark(sourceModBlue, sourceModSky)
+	yellow := lightDark(lipgloss.Color("#b38600"), sourceModYellow)
+	return fang.ColorScheme{
+		Base:           base,
+		Title:          yellow,
+		Description:    base,
+		Codeblock:      lightDark(lipgloss.Color("#f1f5fb"), lipgloss.Color("#16243a")),
+		Program:        blue,
+		Command:        yellow,
+		DimmedArgument: detailColor,
+		Comment:        detailColor,
+		Flag:           blue,
+		FlagDefault:    detailColor,
+		Argument:       base,
+		QuotedString:   yellow,
+		Help:           base,
+		Dash:           detailColor,
+		ErrorHeader:    [2]color.Color{fgColor, errorColor},
+		ErrorDetails:   errorColor,
+	}
 }
 
 func (c *command) Context() context.Context { return c.cobra.Context() }

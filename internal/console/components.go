@@ -21,9 +21,15 @@ const (
 )
 
 var (
+	// SourceMod's colors: the blue and the yellow of its logo.
+	sourceModBlue   = lipgloss.Color("#1f5fa8")
+	sourceModSky    = lipgloss.Color("#4a90e2") // the blue, light enough to read as text on a dark terminal
+	sourceModYellow = lipgloss.Color("#f5b700")
+
 	fgColor      = lipgloss.Color("#ffffff")
-	infoColor    = lipgloss.Color("#2563eb")
-	warnColor    = lipgloss.Color("#d97706")
+	darkFgColor  = lipgloss.Color("#1a1a1a")
+	infoColor    = sourceModBlue
+	warnColor    = sourceModYellow
 	errorColor   = lipgloss.Color("#dc2626")
 	successColor = lipgloss.Color("#16a34a")
 	detailColor  = lipgloss.Color("#737373")
@@ -31,14 +37,14 @@ var (
 	badgeStyle        = lipgloss.NewStyle().Bold(true).Padding(0, 1).Foreground(fgColor)
 	infoBadgeStyle    = badgeStyle.Background(infoColor)
 	successBadgeStyle = badgeStyle.Background(successColor)
-	warnBadgeStyle    = badgeStyle.Background(warnColor)
+	warnBadgeStyle    = badgeStyle.Background(warnColor).Foreground(darkFgColor)
 	errorBadgeStyle   = badgeStyle.Background(errorColor)
 	detailDotsStyle   = lipgloss.NewStyle().Foreground(detailColor)
 	detailValueStyle  = lipgloss.NewStyle().Bold(true)
 	passStyle         = detailValueStyle.Foreground(successColor)
 	failStyle         = detailValueStyle.Foreground(errorColor)
 	cautionStyle      = detailValueStyle.Foreground(warnColor)
-	spinnerStyle      = lipgloss.NewStyle().Foreground(infoColor)
+	spinnerStyle      = lipgloss.NewStyle().Foreground(sourceModYellow)
 	spinnerFrames     = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 )
 

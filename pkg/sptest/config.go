@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ampersoftware/sptest/internal/toolchain"
@@ -19,7 +20,8 @@ import (
 var includeFiles embed.FS
 
 func newConfig() *config {
-	return &config{version: DefaultVersion, mapName: DefaultMap, natives: map[string]vm.NativeFunc{}}
+	return &config{version: DefaultVersion, mapName: DefaultMap, game: sourcemod.DefaultGame,
+		natives: map[string]vm.NativeFunc{}}
 }
 
 // config collects the settings from sptest.json and the Options passed in.
@@ -29,18 +31,26 @@ type config struct {
 	includeDirs []string
 	gameRoot    string
 	mapName     string
+	game        string      // game folder of the game the server runs
 	conVars     [][2]string // game convars, in the order given
 	server      []sourcemod.Option
 	natives     map[string]vm.NativeFunc // fakes from WithNative, by native name
 }
 
-// setup applies the config file for source, then opts.
+// setup applies the config file for source, then the GameEnv variable, then
+// opts, and checks the game is one the server can run.
 func (c *config) setup(source string, opts []Option) error {
 	if err := c.discover(filepath.Dir(source)); err != nil {
 		return err
 	}
+	if game := os.Getenv(GameEnv); game != "" {
+		c.game = game
+	}
 	for _, opt := range opts {
 		opt(c)
+	}
+	if !slices.Contains(sourcemod.Games(), strings.ToLower(c.game)) {
+		return fmt.Errorf("%w: %q (supported: %s)", sourcemod.ErrUnknownGame, c.game, strings.Join(sourcemod.Games(), ", "))
 	}
 	return nil
 }
@@ -77,6 +87,7 @@ func (c *config) load(path string) error {
 		IncludeDirs []string          `json:"includeDirs"`
 		GameRoot    string            `json:"gameRoot"`
 		Map         string            `json:"map"`
+		Game        string            `json:"game"`
 		ConVars     map[string]string `json:"convars"`
 	}
 	if err = json.Unmarshal(data, &file); err != nil {
@@ -96,6 +107,9 @@ func (c *config) load(path string) error {
 	if file.Map != "" {
 		c.mapName = file.Map
 	}
+	if file.Game != "" {
+		c.game = file.Game
+	}
 	for name, value := range file.ConVars {
 		c.conVars = append(c.conVars, [2]string{name, value})
 	}
@@ -112,7 +126,7 @@ func (c *config) resolve(base, path string) string {
 
 // serverOptions returns the options the fake server is built with.
 func (c *config) serverOptions() []sourcemod.Option {
-	opts := []sourcemod.Option{sourcemod.WithMapName(c.mapName)}
+	opts := []sourcemod.Option{sourcemod.WithGame(c.game), sourcemod.WithMapName(c.mapName)}
 	if c.gameRoot != "" {
 		opts = append(opts, sourcemod.WithGameRoot(c.gameRoot))
 	}

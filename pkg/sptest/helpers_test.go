@@ -82,6 +82,19 @@ public void OnPluginStart() { FindConVar("tf_bot_quota").SetInt(16); }
 		AssertConVar("tf_bot_quota", "16")
 }
 
+func TestWithGame_RunsThePluginOnTheGame(t *testing.T) {
+	path := writeSource(t, `
+public void OnPluginStart() { PrintToServer("engine %d", GetEngineVersion()); }
+`, "")
+
+	p := Load(t, path, WithGame("csgo"))
+
+	p.AssertOutputContains("engine 12")
+	if got := p.Server().Game(); got != "csgo" {
+		t.Errorf("Server().Game() = %q, want csgo", got)
+	}
+}
+
 func TestWithNative_BindsAFakeBeforeThePluginStarts(t *testing.T) {
 	path := writeSource(t, `
 native int Connect_GetCount();

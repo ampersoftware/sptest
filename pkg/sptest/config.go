@@ -154,7 +154,11 @@ func (c *config) compile(source string) (smx.Image, []string, error) {
 	defer os.RemoveAll(dir)
 
 	includeDir := filepath.Join(dir, "include")
-	if err = c.writeInclude(includeDir); err != nil {
+	fakes, err := c.fakeNames()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = c.writeInclude(includeDir, fakes); err != nil {
 		return nil, nil, err
 	}
 	includeDirs := append([]string{includeDir}, c.includeDirs...)
@@ -184,26 +188,49 @@ func (c *config) compile(source string) (smx.Image, []string, error) {
 	return image, append(includeDirs, tc.IncludeDir()), nil
 }
 
-// writeInclude writes sptest.inc and the fakes under sptest/ into dir.
-func (c *config) writeInclude(dir string) error {
-	root, err := fs.Sub(includeFiles, "include")
+// writeInclude writes sptest.inc and the fakes named (under sptest/) into dir.
+func (c *config) writeInclude(dir string, fakes []string) error {
+	known, err := c.fakeNames()
 	if err != nil {
 		return err
 	}
-	return fs.WalkDir(root, ".", func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	files := []string{"sptest.inc"}
+	for _, fake := range fakes {
+		if !slices.Contains(known, fake) {
+			return fmt.Errorf("%w: %s (there are %s)", ErrUnknownFake, fake, strings.Join(known, ", "))
 		}
-		target := filepath.Join(dir, filepath.FromSlash(path))
-		if entry.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		data, readErr := fs.ReadFile(root, path)
+		files = append(files, "sptest/"+fake+".inc")
+	}
+	for _, file := range files {
+		data, readErr := includeFiles.ReadFile("include/" + file)
 		if readErr != nil {
 			return readErr
 		}
-		return os.WriteFile(target, data, 0o644)
-	})
+		target := filepath.Join(dir, filepath.FromSlash(file))
+		if err = os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err = os.WriteFile(target, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fakeNames returns the names of the fakes under include/sptest, such as "tf2items", sorted.
+func (c *config) fakeNames() ([]string, error) {
+	entries, err := fs.ReadDir(includeFiles, "include/sptest")
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if name, ok := strings.CutSuffix(entry.Name(), ".inc"); ok && !entry.IsDir() {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
 }
 
 // isDir reports whether path is a directory.

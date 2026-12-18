@@ -353,9 +353,13 @@ func (n *commandNatives) getSilentChatTriggers(c vm.Call) int32 {
 // AddServerTag and RemoveServerTag(const char[] tag) do nothing, as in SourceMod 1.12.
 func (n *commandNatives) serverTag(c vm.Call) int32 { return 0 }
 
-// FakeClientCommandKeyValues(int client, KeyValues kv) is not supported on
-// TF2, so it raises SourceMod's error.
+// FakeClientCommandKeyValues(int client, KeyValues kv) hands the game a
+// KeyValues command as if the client sent it, which every game the server
+// runs supports; the call is recorded with the command's name, the KeyValues
+// root section.
 func (n *commandNatives) fakeClientCommandKeyValues(c vm.Call) int32 {
-	c.Throw("FakeClientCommandKeyValues is not supported on this game.")
+	cl := newClientNatives(n.s).inGame(c, 1)
+	kv := newKeyValuesNatives(n.s).kvArg(c, 2)
+	n.s.record("FakeClientCommandKeyValues", cl.index, kv.root.Key)
 	return 0
 }

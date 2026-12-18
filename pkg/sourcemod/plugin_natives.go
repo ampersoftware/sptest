@@ -37,11 +37,11 @@ const (
 var pluginInfoFields = []int{0, 2, 1, 3, 4}
 
 // bundledExtensions are the extensions SourceMod ships with, which the fake
-// server stands in for.
+// server stands in for, other than the game extensions, which only run on
+// their own games.
 var bundledExtensions = []string{
 	"bintools.ext", "clientprefs.ext", "dbi.mysql.ext", "dbi.sqlite.ext", "dhooks.ext",
-	"game.cstrike.ext", "game.tf2.ext", "geoip.ext", "regex.ext", "sdkhooks.ext",
-	"sdktools.ext", "topmenus.ext", "updater.ext",
+	"geoip.ext", "regex.ext", "sdkhooks.ext", "sdktools.ext", "topmenus.ext", "updater.ext",
 }
 
 // capabilities are the FeatureType_Capability names the fake server reports as available.
@@ -190,7 +190,8 @@ func (n *pluginNatives) regPluginLibrary(c vm.Call) int32 {
 
 // GetExtensionFileStatus(const char[] name, char[] error="", int maxlength=0)
 func (n *pluginNatives) getExtensionFileStatus(c vm.Call) int32 {
-	if slices.Contains(bundledExtensions, c.String(1)) {
+	name := c.String(1)
+	if slices.Contains(bundledExtensions, name) || (name != "" && name == n.s.game.extension()) {
 		return extensionRunning
 	}
 	if c.Count() >= 3 {

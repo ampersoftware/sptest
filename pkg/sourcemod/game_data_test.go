@@ -30,7 +30,7 @@ func TestGameData_MergesGameBlocksAndResolvesFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	g := newGameData("test", root)
+	g := newGameData("test", root, games["tf"])
 
 	if got := g.offset("Spawn"); got != 23 {
 		t.Errorf("offset(Spawn) = %d, want the linux value 23", got)
@@ -80,7 +80,7 @@ func TestGameData_ReadsKeysAndResolvesAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	g := newGameData("test", root)
+	g := newGameData("test", root, games["tf"])
 
 	if value, ok := g.keyValue("Plain"); !ok || value != "value" {
 		t.Errorf("keyValue(Plain) = %q, %v; want value", value, ok)
@@ -93,5 +93,45 @@ func TestGameData_ReadsKeysAndResolvesAddresses(t *testing.T) {
 	}
 	if !g.resolvesAddress("FromSig") || g.resolvesAddress("Broken") || g.resolvesAddress("Missing") {
 		t.Error("resolvesAddress() is wrong: want only FromSig to resolve")
+	}
+}
+
+func TestGameData_ReadsOnlyTheBlocksOfTheServersGame(t *testing.T) {
+	root, err := keyvalues.Parse(`
+"Games"
+{
+	"#default" { "Offsets" { "Shared" { "linux" "1" } "Override" { "linux" "1" } } }
+	"tf" { "Offsets" { "Override" { "linux" "2" } "TFOnly" { "linux" "3" } } }
+	"Counter-Strike: Source" { "Offsets" { "Override" { "linux" "4" } } }
+	"#default"
+	{
+		"Offsets" { "BeforeSupported" { "linux" "5" } }
+		"#supported" { "engine" "orangebox_valve" }
+		"Offsets" { "Source2009" { "linux" "6" } }
+	}
+	"#default"
+	{
+		"#supported" { "game" "csgo" "engine" "csgo" }
+		"Offsets" { "CSGOOnly" { "linux" "7" } }
+	}
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		folder string
+		want   map[string]int32
+	}{
+		{"tf", map[string]int32{"Shared": 1, "Override": 2, "TFOnly": 3, "BeforeSupported": 5, "Source2009": 6, "CSGOOnly": -1}},
+		{"cstrike", map[string]int32{"Shared": 1, "Override": 4, "TFOnly": -1, "Source2009": 6, "CSGOOnly": -1}},
+		{"csgo", map[string]int32{"Shared": 1, "Override": 1, "TFOnly": -1, "BeforeSupported": 5, "Source2009": -1, "CSGOOnly": 7}},
+	}
+	for _, c := range cases {
+		g := newGameData("test", root, games[c.folder])
+		for name, want := range c.want {
+			if got := g.offset(name); got != want {
+				t.Errorf("%s: offset(%s) = %d, want %d", c.folder, name, got, want)
+			}
+		}
 	}
 }

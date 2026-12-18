@@ -381,3 +381,22 @@ public Action Command_Echo(int args)
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }
+
+func TestCommandNatives_FakeClientCommandKeyValuesIsRecorded(t *testing.T) {
+	s := loadServer(t, `
+public void OnClientPutInServer(int client)
+{
+	KeyValues kv = new KeyValues("MVM_Upgrade");
+	FakeClientCommandKeyValues(client, kv);
+	delete kv;
+}
+`)
+
+	if _, err := s.ConnectClient("Bot", ClientBot, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Calls(), []string{`FakeClientCommandKeyValues(1, "MVM_Upgrade")`}; !slices.Equal(got, want) {
+		t.Errorf("Calls() = %q, want %q", got, want)
+	}
+}

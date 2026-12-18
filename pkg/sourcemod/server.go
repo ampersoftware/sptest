@@ -24,14 +24,17 @@ const (
 	rejectMessageCells = 64
 	// loadErrorCells is the size of AskPluginLoad2's error buffer (256 bytes).
 	loadErrorCells = 64
+	// extensionFileOffset and extensionRequiredOffset are the byte offsets of
+	// the file and required fields of an Extension public variable, which
+	// holds name, file, autoload and required in that order.
+	extensionFileOffset     = 4
+	extensionRequiredOffset = 12
 	// canTestFeatures is the library SourceMod registers so plugins can tell
 	// GetFeatureStatus works.
 	canTestFeatures = "__CanTestFeatures__"
 
 	// timeLimitConVar is the game convar that ends the map after that many minutes.
 	timeLimitConVar = "mp_timelimit"
-	// defaultCommandLine is the command line a server starts with.
-	defaultCommandLine = "./srcds_linux -game tf -console +maxplayers 24 +map unknown"
 
 	// APLRes values.
 	aplSuccess int32 = 0
@@ -84,11 +87,13 @@ func newServer() *server {
 		dynamicNatives: map[string]vm.FuncID{},
 		maxClients:     DefaultMaxClients,
 		precached:      map[string]map[string]int32{},
+		teamScores:     map[int32]int32{},
 		mapName:        "unknown",
 		pluginFile:     "plugin.smx",
 		clock:          defaultClock,
-		commandLine:    defaultCommandLine,
+		game:           games[DefaultGame],
 	}
+	s.commandLine = s.game.commandLine()
 	s.SetSeed(defaultSeed)
 	s.urandom = rand.New(rand.NewPCG(defaultSeed, defaultSeed))
 	s.formatter = newFormatter(s)
@@ -129,7 +134,10 @@ type server struct {
 	queries        []*conVarQuery              // QueryClientConVar queries waiting for the next frame
 	precached      map[string]map[string]int32 // precache table indexes by table, then name; a new map clears them
 	nextCookie     int32
+	teamScores     map[int32]int32 // Counter-Strike team scores, by team
 
+	game        *game  // the game the server runs
+	unknownGame string // a game folder WithGame was given that is not a known game, which fails Load
 	gameRoot    string // directory standing in for addons/sourcemod
 	maxClients  int
 	mapName     string
@@ -172,7 +180,6 @@ func (s *server) natives() map[string]vm.NativeFunc {
 		newGameDataNatives(s).bindings(),
 		newDynamicHookNatives(s).bindings(),
 		newMemoryNatives(s).bindings(),
-		newTF2Natives(s).bindings(),
 		newKeyValuesNatives(s).bindings(),
 		newArrayListNatives(s).bindings(),
 		newArrayStackNatives(s).bindings(),
@@ -187,6 +194,12 @@ func (s *server) natives() map[string]vm.NativeFunc {
 		newPluginNatives(s).bindings(),
 	} {
 		maps.Copy(natives, group)
+	}
+	switch s.game.extension() {
+	case gameExtensionTF2:
+		maps.Copy(natives, newTF2Natives(s).bindings())
+	case gameExtensionCStrike:
+		maps.Copy(natives, newCStrikeNatives(s).bindings())
 	}
 	return natives
 }
@@ -207,7 +220,7 @@ func (s *server) Plugin() vm.Plugin { return s.plugin }
 // OnAllPluginsLoaded.
 func (s *server) Start() error {
 	return s.action(func() {
-		if !s.askPluginLoad() {
+		if !s.extensionsLoaded() || !s.askPluginLoad() {
 			return
 		}
 		s.started = true
@@ -217,6 +230,27 @@ func (s *server) Start() error {
 		}
 		s.forward("OnAllPluginsLoaded")
 	})
+}
+
+// extensionsLoaded reports whether the game extensions the plugin requires
+// are loaded on this game, failing the plugin as SourceMod does when one is
+// not: a plugin that requires TF2 Tools does not load on Counter-Strike.
+// Extensions other than the game extensions are left to the natives they bind.
+func (s *server) extensionsLoaded() bool {
+	for _, pubvar := range s.plugin.Image().Pubvars() {
+		if !strings.HasPrefix(pubvar.Name, "__ext_") {
+			continue
+		}
+		address, _ := s.plugin.Pubvar(pubvar.Name)
+		name := s.plugin.ReadString(s.plugin.ReadCell(address))
+		file := s.plugin.ReadString(s.plugin.ReadCell(address + extensionFileOffset))
+		if s.plugin.ReadCell(address+extensionRequiredOffset) != 0 && s.game.lacksExtension(file) {
+			s.failState, s.failed = fmt.Sprintf("Required extension \"%s\" file(\"%s\") not running", name, file), true
+			s.report(fmt.Errorf("%w: %s", ErrPluginFailed, s.failState))
+			return false
+		}
+	}
+	return true
 }
 
 // askPluginLoad runs AskPluginLoad2 (or the older AskPluginLoad) and reports
@@ -293,7 +327,7 @@ func (s *server) Time() time.Time { return s.clock.Add(s.elapsed()).UTC().Trunca
 // elapsed returns the time the frames run so far took, counted exactly
 // rather than from the float game time.
 func (s *server) elapsed() time.Duration {
-	return time.Duration(s.frames) * time.Duration(math.Round(float64(TickInterval)*float64(time.Second)))
+	return time.Duration(s.frames) * time.Duration(math.Round(float64(s.game.tickInterval)*float64(time.Second)))
 }
 
 func (s *server) SetCommandLine(line string) { s.commandLine = line }
@@ -314,16 +348,20 @@ func (s *server) RunFrames(n int) error {
 }
 
 func (s *server) Advance(seconds float32) error {
-	return s.RunFrames(int(math.Ceil(float64(seconds / TickInterval))))
+	return s.RunFrames(int(math.Ceil(float64(seconds / s.game.tickInterval))))
 }
 
 func (s *server) GameTime() float32 { return s.gameTime }
+
+func (s *server) Game() string { return s.game.folder }
+
+func (s *server) TickInterval() float32 { return s.game.tickInterval }
 
 // runFrame advances one frame: queued server commands run, then RequestFrame
 // callbacks, then due timers, then clients answer convar queries, then OnGameFrame; kicked clients disconnect and removed entities are
 // deleted at the end.
 func (s *server) runFrame() {
-	s.gameTime += TickInterval
+	s.gameTime += s.game.tickInterval
 	s.frames++
 	s.executeQueued()
 	actions := s.frameActions

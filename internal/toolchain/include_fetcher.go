@@ -25,7 +25,9 @@ type includeFetcher struct {
 }
 
 // fetch returns the directory holding the include file at rawURL, downloading
-// it on first use. A cached copy is reused without contacting the server, so
+// it on first use. A URL with an include/ directory in its path keeps the
+// path below it, so .../include/ripext/json.inc is found as <ripext/json>. A
+// cached copy is reused without contacting the server, so
 // builds stay reproducible and work offline.
 func (f *includeFetcher) fetch(rawURL string) (string, error) {
 	parsed, err := url.Parse(rawURL)
@@ -36,9 +38,12 @@ func (f *includeFetcher) fetch(rawURL string) (string, error) {
 	if !strings.HasSuffix(name, ".inc") {
 		return "", fmt.Errorf("%w: %s", ErrNotAnInclude, rawURL)
 	}
+	if i := strings.LastIndex(parsed.Path, "/include/"); i >= 0 {
+		name = parsed.Path[i+len("/include/"):]
+	}
 	sum := sha256.Sum256([]byte(rawURL))
 	dir := filepath.Join(f.cacheDir, "includes", hex.EncodeToString(sum[:8]))
-	file := filepath.Join(dir, name)
+	file := filepath.Join(dir, filepath.FromSlash(name))
 	if _, err = os.Stat(file); err == nil {
 		return dir, nil
 	}
@@ -55,7 +60,7 @@ func (f *includeFetcher) fetch(rawURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = os.MkdirAll(dir, 0o755); err != nil {
+	if err = os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return "", err
 	}
 	partial := file + ".partial"

@@ -72,3 +72,21 @@ func TestIncludeFetcher_RejectsNonIncludesAndFailedDownloads(t *testing.T) {
 		t.Error("fetch() of a 404 = nil, want an error")
 	}
 }
+
+func TestIncludeFetcher_KeepsThePathBelowAnIncludeDirectory(t *testing.T) {
+	dropServer(t, "sourcemod-1.12.0-git1-windows.zip", nil)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("native void Thing();\n"))
+	}))
+	t.Cleanup(server.Close)
+	fetcher := newIncludeFetcher(server.Client(), t.TempDir())
+
+	dir, err := fetcher.fetch(server.URL + "/pawn/scripting/include/ripext/json.inc")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = os.Stat(filepath.Join(dir, "ripext", "json.inc")); err != nil {
+		t.Errorf("ripext/json.inc not under %q: %v", dir, err)
+	}
+}

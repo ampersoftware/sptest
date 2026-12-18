@@ -31,8 +31,8 @@ go.work.sum
 # env file
 .env
 
-# Editor/IDE
-.vscode/
+# Editor/IDE (anchored so editors/vscode/.vscode, the extension's launch config, is kept)
+/.vscode/
 .agents/
 .claude/
 

@@ -1,0 +1,7 @@
+node_modules/
+out/
+*.vsix
+# Copied from the repository root by `npm run assets` when packaging.
+/icon.png
+/LICENSE
+.vscode-test/

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,8 +23,11 @@ func NewTestCommand() console.Command {
 		includes []string
 		gameRoot string
 		filter   string
+		run      string
+		list     bool
 		coverage bool
 		profile  string
+		jsonOut  bool
 	)
 	return console.NewCommand("test", func(c console.Command, args []string) error {
 		var opts []sptest.Option
@@ -37,7 +41,18 @@ func NewTestCommand() console.Command {
 			opts = append(opts, sptest.WithGameRoot(gameRoot))
 		}
 
-		sources, err := findTestFiles(args)
+		selected, err := testSelector(filter, run)
+		var sources []string
+		if err == nil {
+			sources, err = findTestFiles(args)
+		}
+		if jsonOut {
+			runner := newJSONRunner(c.Output(), opts, selected)
+			if err != nil {
+				return runner.Fail(err)
+			}
+			return runner.Run(sources, list, coverage || profile != "", profile)
+		}
 		if err != nil {
 			c.Components().Error(err.Error())
 			return console.ErrFailure
@@ -60,10 +75,14 @@ func NewTestCommand() console.Command {
 				return console.ErrFailure
 			}
 			for _, name := range suite.Tests() {
-				if filter != "" && !strings.Contains(strings.ToLower(name), strings.ToLower(filter)) {
+				if !selected(name) {
 					continue
 				}
 				total++
+				if list {
+					c.Components().Line(name)
+					continue
+				}
 				result := suite.Run(name)
 				duration := result.Duration.Round(time.Millisecond).String()
 				if result.Skipped {
@@ -95,7 +114,7 @@ func NewTestCommand() console.Command {
 			c.Components().Error(result.Name)
 			c.Components().Line(result.Err.Error())
 		}
-		if coverage || profile != "" {
+		if !list && (coverage || profile != "") {
 			if err = writeCoverage(c, sptest.MergeCoverage(reports...), profile); err != nil {
 				c.Components().Error(err.Error())
 				return console.ErrFailure
@@ -103,6 +122,7 @@ func NewTestCommand() console.Command {
 		}
 		elapsed := time.Since(start).Round(time.Millisecond)
 		switch {
+		case list && total > 0:
 		case total == 0:
 			c.Components().Warn("No tests matched.")
 		case len(failed) > 0:
@@ -129,8 +149,31 @@ func NewTestCommand() console.Command {
 		StringSliceFlag(&includes, "include", nil, "URL of a third-party .inc to download onto the include path (repeatable).").
 		StringFlag(&gameRoot, "game-root", "", "Directory standing in for addons/sourcemod (gamedata/, configs/).").
 		StringFlag(&filter, "filter", "", "Only run tests whose name contains this text.").
+		StringFlag(&run, "run", "", "Only run tests whose name matches this regular expression, such as '^Test_Spawns$'.").
+		BoolFlagP(&list, "list", "", false, "List the tests that would run instead of running them.").
+		BoolFlagP(&jsonOut, "json", "", false, "Write one JSON event per line, for editors and other tools, instead of the report.").
 		BoolFlagP(&coverage, "coverage", "", false, "Show how much of the plugin the tests ran, and which lines they missed.").
 		StringFlag(&profile, "coverage-profile", "", "Write the coverage to this file as an LCOV tracefile (implies --coverage).")
+}
+
+// testSelector returns whether a test named name is to run: its name must
+// contain filter, ignoring case, and match the regular expression run. Either
+// may be "" to allow every name.
+func testSelector(filter, run string) (func(name string) bool, error) {
+	var pattern *regexp.Regexp
+	if run != "" {
+		var err error
+		if pattern, err = regexp.Compile(run); err != nil {
+			return nil, fmt.Errorf("--run: %w", err)
+		}
+	}
+	filter = strings.ToLower(filter)
+	return func(name string) bool {
+		if filter != "" && !strings.Contains(strings.ToLower(name), filter) {
+			return false
+		}
+		return pattern == nil || pattern.MatchString(name)
+	}, nil
 }
 
 // testFileSuffix ends the name of every file `sptest test` runs, as _test.go

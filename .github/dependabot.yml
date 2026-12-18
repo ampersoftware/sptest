@@ -19,3 +19,18 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/editors/vscode"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    ignore:
+      # These follow the oldest VS Code the extension supports (engines.vscode) and the Node.js it ships with.
+      - dependency-name: "@types/vscode"
+      - dependency-name: "@types/node"
+        update-types: [ "version-update:semver-major" ]
+    groups:
+      vscode-extension:
+        patterns:
+          - "*"

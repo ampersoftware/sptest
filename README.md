@@ -26,6 +26,12 @@
 > sptest is in beta. Its behaviour and APIs may change between releases, and the fake server does not yet model
 > everything a real SourceMod server does. Do not rely on it in production.
 
+## VS Code
+
+The [sptest extension](editors/vscode) runs your `*_test.sp` tests from VS Code's Test Explorer. Failures point at the
+failing line, compiler errors appear in the Problems panel, and coverage is shown in the editor. It needs `sptest`
+installed.
+
 ## Contributing
 
 Issues and pull requests are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers setting up, the checks every pull
@@ -35,7 +41,7 @@ request must pass and the conventions the code follows. In short:
 go build ./...
 go test ./...        # the first run downloads the SourceMod 1.12 toolchain
 go vet ./...
-gofmt -l -s .        # must print nothing
+gofmt -l -s cmd internal pkg   # must print nothing
 ```
 
 ## Acknowledgements

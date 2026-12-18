@@ -247,3 +247,75 @@ func TestNewTestCommand_WarnsWhenOnlyTheTestFileHasCode(t *testing.T) {
 		t.Errorf("Call() = %v, output = %q; want the warning", err, output)
 	}
 }
+
+func TestNewTestCommand_RunsOnlyTestsMatchingTheRunPattern(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plugin_test.sp")
+	source := `#include <sptest>
+public void Test_Spawns() { SPTest_Assert(true); }
+public void Test_SpawnsTwice() { SPTest_Fail("should not run"); }
+`
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := call(t, NewTestCommand(), "--run", "^Test_Spawns$", path)
+
+	if err != nil || !strings.Contains(output, "1 tests passed") || strings.Contains(output, "Test_SpawnsTwice") {
+		t.Errorf("Call() = %v, output = %q; want only Test_Spawns run", err, output)
+	}
+}
+
+func TestNewTestCommand_RejectsARunPatternThatIsNotARegularExpression(t *testing.T) {
+	output, err := call(t, NewTestCommand(), "--run", "(")
+
+	if !errors.Is(err, console.ErrFailure) || !strings.Contains(output, "--run") {
+		t.Errorf("Call() = %v, output = %q; want the pattern rejected", err, output)
+	}
+}
+
+func TestNewTestCommand_ListsTestsWithoutRunningThem(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plugin_test.sp")
+	source := `#include <sptest>
+public void Test_Fails() { SPTest_Fail("should not run"); }
+public void Test_Other() { SPTest_Fail("should not run"); }
+`
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := call(t, NewTestCommand(), "--list", path)
+
+	if err != nil || !strings.Contains(output, "Test_Fails") || !strings.Contains(output, "Test_Other") || strings.Contains(output, "should not run") {
+		t.Errorf("Call() = %v, output = %q; want both tests listed and none run", err, output)
+	}
+}
+
+func TestNewTestCommand_WritesJSONEventsWhenAsked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plugin_test.sp")
+	if err := os.WriteFile(path, []byte("#include <sptest>\npublic void Test_Passes() { SPTest_Assert(true); }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := call(t, NewTestCommand(), "--json", path)
+
+	if err != nil {
+		t.Fatalf("Call() = %v, output = %q", err, output)
+	}
+	var actions []string
+	for _, event := range decodeEvents(t, output) {
+		actions = append(actions, event.Action)
+	}
+	if got := strings.Join(actions, ","); got != "compile,compiled,run,result,summary" {
+		t.Errorf("actions = %s, want compile,compiled,run,result,summary", got)
+	}
+}
+
+func TestNewTestCommand_WritesAJSONErrorWhenNoTestFileMatches(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	output, err := call(t, NewTestCommand(), "--json")
+
+	if !errors.Is(err, console.ErrFailure) || !strings.Contains(output, `"action":"error"`) || !strings.Contains(output, "no test files") {
+		t.Errorf("Call() = %v, output = %q; want an error event", err, output)
+	}
+}

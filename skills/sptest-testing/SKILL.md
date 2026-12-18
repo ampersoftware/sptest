@@ -126,6 +126,8 @@ Rules of thumb:
 ```shell
 sptest test scripting/myplugin_test.sp              # one file
 sptest test scripting/myplugin_test.sp --filter hello   # tests whose name contains "hello" (case-insensitive)
+sptest test scripting/myplugin_test.sp --run '^Test_Hello$'   # tests whose name matches a regular expression
+sptest test scripting --list                         # the tests that would run, without running them
 sptest test ./...                                    # every *_test.sp below here (hidden dirs skipped)
 sptest test scripting --coverage                     # plus line coverage of the plugin's own files
 sptest test --coverage-profile lcov.info             # plus an LCOV file
@@ -134,7 +136,8 @@ sptest test --coverage-profile lcov.info             # plus an LCOV file
 Inside the sptest repository itself, use `go run ./cmd/sptest test ...` instead of `sptest`. If `sptest` isn't
 installed: `go install github.com/ampersoftware/sptest/cmd/sptest@latest`.
 
-Other flags: `--sm 1.11` (SourceMod version), `--include <url>` (repeatable), `--game-root <dir>`. The first run
+Other flags: `--json` (one JSON event per line, for tools; this is what the VS Code extension reads),
+`--sm 1.11` (SourceMod version), `--include <url>` (repeatable), `--game-root <dir>`. The first run
 downloads the compiler and SourceMod's includes into a cache (`SPTEST_CACHE` overrides where); without network, run
 `sptest fetch 1.12` beforehand. `sptest include [dir]` writes `sptest.inc` and the fakes into `scripting/include` so
 editors resolve `#include <sptest>` — run it only if the user wants editor support.

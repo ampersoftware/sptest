@@ -533,6 +533,536 @@ public void Test_BadAddressRaisesAnError()
 	}
 }
 
+func TestTestNatives_TF2AttributesFakeStoresAttributesPerEntity(t *testing.T) {
+	path := writeSource(t, `
+#include <sdktools>
+#include <tf2attributes>
+#include <sptest>
+#include <sptest/tf2attributes>
+
+public void Test_AnAttributeSetByNameIsFoundByItsDefIndex()
+{
+	TF2AttribFake_DefineAttribute(2, "damage bonus");
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	SPTest_Assert(TF2Attrib_SetFromStringValue(weapon, "damage bonus", "1.25"));
+
+	Address attribute = TF2Attrib_GetByDefIndex(weapon, 2);
+	SPTest_Assert(attribute != Address_Null);
+	SPTest_AssertEquals(2, TF2Attrib_GetDefIndex(attribute));
+	SPTest_AssertFloatEquals(1.25, TF2Attrib_GetValue(attribute));
+	SPTest_Assert(TF2Attrib_GetByDefIndex(weapon, 3) == Address_Null);
+	SPTest_Assert(TF2Attrib_GetByName(weapon, "missing") == Address_Null);
+
+	TF2Attrib_SetDefIndex(attribute, 6);
+	SPTest_AssertEquals(6, TF2Attrib_GetDefIndex(TF2Attrib_GetByName(weapon, "damage bonus")));
+}
+
+public void Test_RemoveByDefIndexAndRemoveAllLeaveOtherEntitiesAlone()
+{
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	int other = SPTest_CreateEntity("tf_weapon_pistol");
+	TF2Attrib_SetByDefIndex(weapon, 1, 0.5);
+	TF2Attrib_SetByDefIndex(weapon, 2, 1.5);
+	TF2Attrib_SetByDefIndex(other, 1, 0.75);
+
+	SPTest_Assert(TF2Attrib_RemoveByDefIndex(weapon, 1));
+	SPTest_Assert(!TF2Attrib_RemoveByDefIndex(weapon, 1));
+	SPTest_Assert(TF2Attrib_GetByDefIndex(weapon, 1) == Address_Null);
+	SPTest_Assert(TF2Attrib_RemoveAll(weapon));
+	SPTest_Assert(TF2Attrib_GetByDefIndex(weapon, 2) == Address_Null);
+	SPTest_AssertFloatEquals(0.75, TF2Attrib_GetValue(TF2Attrib_GetByDefIndex(other, 1)));
+}
+
+public void Test_ListDefIndicesSkipsAttributesSetByAnUndefinedName()
+{
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	TF2Attrib_SetByDefIndex(weapon, 4, 1.0);
+	TF2Attrib_SetByName(weapon, "undefined", 1.0);
+	TF2Attrib_SetByDefIndex(weapon, 7, 1.0);
+
+	int indices[4];
+	SPTest_AssertEquals(2, TF2Attrib_ListDefIndices(weapon, indices, sizeof(indices)));
+	SPTest_AssertEquals(4, indices[0]);
+	SPTest_AssertEquals(7, indices[1]);
+	SPTest_AssertEquals(1, TF2Attrib_ListDefIndices(weapon, indices, 1));
+}
+
+public void Test_EveryNameIsValidUntilOneIsDefined()
+{
+	SPTest_Assert(TF2Attrib_IsValidAttributeName("anything"));
+	TF2AttribFake_DefineAttribute(2, "damage bonus");
+	SPTest_Assert(TF2Attrib_IsValidAttributeName("Damage Bonus"));
+	SPTest_Assert(!TF2Attrib_IsValidAttributeName("anything"));
+}
+
+public void Test_CustomPlayerAttributesAreSetOnTheClient()
+{
+	int client = SPTest_ConnectClient("Soldier");
+	TF2Attrib_AddCustomPlayerAttribute(client, "move speed bonus", 1.2, 5.0);
+	SPTest_AssertFloatEquals(1.2, TF2AttribFake_Get(client, "move speed bonus"));
+
+	TF2Attrib_RemoveCustomPlayerAttribute(client, "move speed bonus");
+	SPTest_Assert(!TF2AttribFake_Has(client, "move speed bonus"));
+	SPTest_AssertFloatEquals(-1.0, TF2AttribFake_Get(client, "move speed bonus", -1.0));
+}
+
+public void Test_TheLibraryIsReady()
+{
+	SPTest_Assert(LibraryExists("tf2attributes"));
+	SPTest_Assert(TF2Attrib_IsReady());
+	SPTest_Assert(TF2Attrib_ClearCache(SPTest_CreateEntity("tf_weapon_shotgun")));
+}
+
+public void Test_Error_InvalidEntity()
+{
+	TF2Attrib_SetByName(4000, "damage bonus", 1.0);
+}
+
+public void Test_Error_RemovedAttributeAddress()
+{
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	TF2Attrib_SetByDefIndex(weapon, 1, 1.0);
+	Address attribute = TF2Attrib_GetByDefIndex(weapon, 1);
+	TF2Attrib_RemoveAll(weapon);
+	TF2Attrib_GetValue(attribute);
+}
+`, `{"includes": ["https://raw.githubusercontent.com/FlaminSarge/tf2attributes/master/scripting/include/tf2attributes.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_InvalidEntity":           "invalid entity 4000",
+		"Test_Error_RemovedAttributeAddress": "invalid attribute address",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
+func TestTestNatives_TF2ItemsFakeKeepsItemsAndGivesThemAsEntities(t *testing.T) {
+	path := writeSource(t, `
+#include <sdktools>
+#include <tf2items>
+#include <sptest>
+#include <sptest/tf2items>
+
+public void Test_AnItemKeepsWhatIsSetOnIt()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_CLASSNAME);
+	TF2Items_SetFlags(item, OVERRIDE_ALL | PRESERVE_ATTRIBUTES);
+	TF2Items_SetClassname(item, "tf_weapon_rocketlauncher");
+	TF2Items_SetItemIndex(item, 18);
+	TF2Items_SetQuality(item, 11);
+	TF2Items_SetLevel(item, 42);
+	TF2Items_SetNumAttributes(item, 2);
+	TF2Items_SetAttribute(item, 1, 6, 0.5);
+
+	SPTest_AssertEquals(OVERRIDE_ALL | PRESERVE_ATTRIBUTES, TF2Items_GetFlags(item));
+	char classname[64];
+	SPTest_AssertEquals(24, TF2Items_GetClassname(item, classname, sizeof(classname)));
+	SPTest_AssertStrEquals("tf_weapon_rocketlauncher", classname);
+	SPTest_AssertEquals(18, TF2Items_GetItemIndex(item));
+	SPTest_AssertEquals(11, TF2Items_GetQuality(item));
+	SPTest_AssertEquals(42, TF2Items_GetLevel(item));
+	SPTest_AssertEquals(2, TF2Items_GetNumAttributes(item));
+	SPTest_AssertEquals(0, TF2Items_GetAttributeId(item, 0));
+	SPTest_AssertEquals(6, TF2Items_GetAttributeId(item, 1));
+	SPTest_AssertFloatEquals(0.5, TF2Items_GetAttributeValue(item, 1));
+	delete item;
+}
+
+public void Test_AGivenItemTakesItsLevelAndOnlyItsCountedAttributes()
+{
+	int client = SPTest_ConnectClient("Soldier");
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetClassname(item, "tf_weapon_rocketlauncher");
+	TF2Items_SetItemIndex(item, 18);
+	TF2Items_SetLevel(item, 42);
+	TF2Items_SetNumAttributes(item, 1);
+	TF2Items_SetAttribute(item, 0, 6, 0.5);
+	TF2Items_SetAttribute(item, 1, 2, 9.0);
+	int weapon = TF2Items_GiveNamedItem(client, item);
+	delete item;
+
+	SPTest_AssertEquals(18, GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex"));
+	SPTest_AssertEquals(42, GetEntProp(weapon, Prop_Send, "m_iEntityLevel"));
+	float value;
+	SPTest_Assert(TF2ItemsFake_GetAttribute(weapon, 6, value));
+	SPTest_AssertFloatEquals(0.5, value);
+	SPTest_Assert(!TF2ItemsFake_GetAttribute(weapon, 2, value));
+	SPTest_AssertEquals(-1, GetPlayerWeaponSlot(client, 0));
+	SPTest_Assert(LibraryExists("TF2Items"));
+}
+
+public void Test_Error_NullHandle()
+{
+	TF2Items_GetFlags(null);
+}
+
+public void Test_Error_AttributeSlotOutOfRange()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetAttribute(item, 16, 6, 0.5);
+}
+
+public void Test_Error_TooManyAttributes()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetNumAttributes(item, 17);
+}
+
+public void Test_Error_ClientNotInGame()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetClassname(item, "tf_weapon_rocketlauncher");
+	TF2Items_GiveNamedItem(5, item);
+}
+
+public void Test_Error_NoClassname()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_GiveNamedItem(SPTest_ConnectClient("Soldier"), item);
+}
+`, `{"includes": ["https://raw.githubusercontent.com/asherkin/TF2Items/master/pawn/tf2items.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_NullHandle":              "invalid item handle",
+		"Test_Error_AttributeSlotOutOfRange": "attribute slot 16 is out of range",
+		"Test_Error_TooManyAttributes":       "17 attributes is out of range",
+		"Test_Error_ClientNotInGame":         "client 5 is not in game",
+		"Test_Error_NoClassname":             "the item has no classname",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
+func TestTestNatives_TFEconDataFakeAnswersFromTheItemsTheTestDefines(t *testing.T) {
+	path := writeSource(t, `
+#include <tf_econ_data>
+#include <sptest>
+#include <sptest/tf_econ_data>
+
+public void Test_ADefinedItemIsInTheSchema()
+{
+	TF2EconFake_DefineItem(10, "tf_weapon_shotgun_soldier", 1, "TF_WEAPON_SHOTGUN_SOLDIER", 6, 1, 100);
+
+	SPTest_Assert(LibraryExists("tf_econ_data"));
+	SPTest_Assert(TF2Econ_IsValidItemDefinition(10));
+	SPTest_Assert(TF2Econ_IsValidDefinitionIndex(10));
+	char name[128];
+	SPTest_Assert(TF2Econ_GetItemName(10, name, sizeof(name)));
+	SPTest_AssertStrEquals("TF_WEAPON_SHOTGUN_SOLDIER", name);
+	SPTest_AssertEquals(6, TF2Econ_GetItemQuality(10));
+	int minLevel, maxLevel;
+	SPTest_Assert(TF2Econ_GetItemLevelRange(10, minLevel, maxLevel));
+	SPTest_AssertEquals(1, minLevel);
+	SPTest_AssertEquals(100, maxLevel);
+	SPTest_AssertEquals(1, TF2Econ_GetItemLoadoutSlot(10, TFClass_Soldier));
+	SPTest_AssertEquals(1, TF2Econ_GetItemSlot(10, TFClass_Soldier));
+	SPTest_AssertEquals(1, TF2Econ_GetItemDefaultLoadoutSlot(10));
+}
+
+public void Test_AnUndefinedItemIsNotInTheSchema()
+{
+	SPTest_Assert(!TF2Econ_IsValidItemDefinition(10));
+	SPTest_Assert(!TF2Econ_IsValidDefinitionIndex(10));
+	char name[16] = "unchanged";
+	SPTest_Assert(!TF2Econ_GetItemName(10, name, sizeof(name)));
+	SPTest_Assert(!TF2Econ_GetItemClassName(10, name, sizeof(name)));
+	SPTest_AssertStrEquals("unchanged", name);
+	SPTest_AssertEquals(0, TF2Econ_GetItemQuality(10));
+	int minLevel = -5, maxLevel = -5;
+	SPTest_Assert(!TF2Econ_GetItemLevelRange(10, minLevel, maxLevel));
+	SPTest_AssertEquals(-5, minLevel);
+	SPTest_AssertEquals(-1, TF2Econ_GetItemLoadoutSlot(10, TFClass_Soldier));
+	SPTest_AssertEquals(-1, TF2Econ_GetItemDefaultLoadoutSlot(10));
+}
+
+public void Test_TranslateWeaponEntForClassKnowsMultiClassWeapons()
+{
+	char classname[64] = "tf_weapon_shotgun";
+	SPTest_Assert(TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Pyro));
+	SPTest_AssertStrEquals("tf_weapon_shotgun_pyro", classname);
+
+	strcopy(classname, sizeof(classname), "saxxy");
+	SPTest_Assert(TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Spy));
+	SPTest_AssertStrEquals("tf_weapon_knife", classname);
+
+	strcopy(classname, sizeof(classname), "tf_weapon_shotgun");
+	SPTest_Assert(!TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Scout));
+	SPTest_AssertStrEquals("tf_weapon_shotgun", classname);
+
+	strcopy(classname, sizeof(classname), "tf_weapon_rocketlauncher");
+	SPTest_Assert(!TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Soldier));
+	SPTest_AssertStrEquals("tf_weapon_rocketlauncher", classname);
+}
+`, `{"includes": ["https://raw.githubusercontent.com/nosoop/SM-TFEconData/master/scripting/include/tf_econ_data.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range suite.Tests() {
+		if result := suite.Run(name); !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
+func TestTestNatives_RIPExtFakeEncodesDecodesAndAnswersRequests(t *testing.T) {
+	path := writeSource(t, `#include <sourcemod>
+#include <ripext>
+#include <sptest>
+#include <sptest/ripext>
+
+int g_Status;
+char g_Name[64];
+
+void OnUser(HTTPResponse response, any value, const char[] error)
+{
+	g_Status = view_as<int>(response.Status);
+	if (response.Status == HTTPStatus_OK || response.Status == HTTPStatus_Created)
+	{
+		JSONObject data = view_as<JSONObject>(response.Data);
+		data.GetString("name", g_Name, sizeof(g_Name));
+	}
+}
+
+public void Test_Encode()
+{
+	JSONObject o = new JSONObject();
+	o.SetString("name", "a\"b\n");
+	o.SetInt("n", -5);
+	o.SetFloat("f", 0.1);
+	o.SetFloat("g", 100.0);
+	o.SetBool("t", true);
+	o.SetNull("z");
+	JSONArray a = new JSONArray();
+	a.PushInt(1); a.PushString("é"); a.PushInt64("9223372036854775807");
+	o.Set("a", a);
+	delete a;
+	char s[512];
+	SPTest_Assert(o.ToString(s, sizeof(s)));
+	SPTest_AssertStrEquals("{\"name\": \"a\\\"b\\n\", \"n\": -5, \"f\": 0.10000000149011612, \"g\": 100.0, \"t\": true, \"z\": null, \"a\": [1, \"é\", 9223372036854775807]}", s);
+	o.ToString(s, sizeof(s), JSON_COMPACT | JSON_SORT_KEYS | JSON_ENSURE_ASCII);
+	SPTest_AssertStrEquals("{\"a\":[1,\"\\u00E9\",9223372036854775807],\"f\":0.10000000149011612,\"g\":100.0,\"n\":-5,\"name\":\"a\\\"b\\n\",\"t\":true,\"z\":null}", s);
+	o.ToString(s, sizeof(s), JSON_INDENT(2));
+	SPTest_AssertStrEquals("{\n  \"name\": \"a\\\"b\\n\",\n  \"n\": -5,\n  \"f\": 0.10000000149011612,\n  \"g\": 100.0,\n  \"t\": true,\n  \"z\": null,\n  \"a\": [\n    1,\n    \"é\",\n    9223372036854775807\n  ]\n}", s);
+	JSONArray b = view_as<JSONArray>(o.Get("a"));
+	b.PushBool(false);
+	SPTest_AssertEquals(4, b.Length);
+	delete b;
+	b = view_as<JSONArray>(o.Get("a"));
+	SPTest_AssertEquals(4, b.Length);
+	delete o;
+	SPTest_AssertEquals(4, b.Length);
+	JSONArray fl = new JSONArray();
+	fl.PushFloat(1.0e20); fl.PushFloat(1.5e-7); fl.PushFloat(-2.5); fl.PushFloat(0.0);
+	fl.ToString(s, sizeof(s));
+	SPTest_AssertStrEquals("[1.0000000200408773e20, 1.5000000530562829e-7, -2.5, 0.0]", s);
+}
+
+public void Test_Decode()
+{
+	JSONObject o = JSONObject.FromString("{\"a\": [1, 2.5, \"x\\u00e9\\ud83d\\ude00\"], \"big\": 12345678901234, \"b\": true, \"n\": null}");
+	JSONArray a = view_as<JSONArray>(o.Get("a"));
+	SPTest_AssertEquals(1, a.GetInt(0));
+	SPTest_AssertFloatEquals(2.5, a.GetFloat(1));
+	char s[64];
+	a.GetString(2, s, sizeof(s));
+	SPTest_AssertStrEquals("xé😀", s);
+	o.GetInt64("big", s, sizeof(s));
+	SPTest_AssertStrEquals("12345678901234", s);
+	SPTest_Assert(o.GetBool("b"));
+	SPTest_Assert(o.IsNull("n"));
+	SPTest_Assert(!o.HasKey("q"));
+	JSONObjectKeys keys = o.Keys();
+	char key[16], all[64];
+	while (keys.ReadKey(key, sizeof(key))) { StrCat(all, sizeof(all), key); StrCat(all, sizeof(all), ","); }
+	SPTest_AssertStrEquals("a,big,b,n,", all);
+	delete keys;
+	SPTest_Assert(o.Remove("big"));
+	SPTest_AssertEquals(3, o.Size);
+}
+
+public void Test_Error_Syntax() { JSONObject.FromString("{\"a\": }"); }
+public void Test_Error_Empty() { JSONObject.FromString(""); }
+public void Test_Error_Trailing() { JSONArray.FromString("[1] x"); }
+public void Test_Error_Missing() { JSONObject o = new JSONObject(); o.GetInt("nope"); }
+
+public void Test_Request()
+{
+	HTTPRequest r = new HTTPRequest("https://api.example.com/users");
+	r.AppendQueryParam("id", "%d", 7);
+	r.AppendQueryParam("q", "a b&c");
+	r.SetHeader("X-Key", "k%d", 1);
+	r.SetBasicAuth("user", "pass");
+	r.Get(OnUser, 3);
+	SPTest_AssertEquals(1, RIPExtFake_WaitingCount());
+	RIPExtFake_AssertRequested("GET", "https://api.example.com/users");
+	char s[256];
+	RIPExtFake_GetRequestURL(0, s, sizeof(s));
+	SPTest_AssertStrEquals("https://api.example.com/users?id=7&q=a%20b%26c", s);
+	SPTest_Assert(RIPExtFake_GetRequestHeader(0, "x-key", s, sizeof(s)));
+	SPTest_AssertStrEquals("k1", s);
+	RIPExtFake_GetRequestHeader(0, "Authorization", s, sizeof(s));
+	SPTest_AssertStrEquals("Basic dXNlcjpwYXNz", s);
+	RIPExtFake_Respond(HTTPStatus_OK, "{\"name\": \"Bob\"}");
+	SPTest_AssertEquals(200, g_Status);
+	SPTest_AssertStrEquals("Bob", g_Name);
+
+	JSONObject body = new JSONObject();
+	body.SetInt("x", 1);
+	HTTPRequest p = new HTTPRequest("https://api.example.com/users");
+	p.Post(body, OnUser);
+	RIPExtFake_GetRequestBody(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("{\"x\": 1}", s);
+	RIPExtFake_SetResponse("POST", "https://api.example.com/users", HTTPStatus_Created, "{\"name\": \"New\"}");
+	SPTest_Wait();
+	SPTest_AssertEquals(201, g_Status);
+	SPTest_AssertStrEquals("New", g_Name);
+}
+
+HTTPStatus g_FileStatus;
+char g_FileError[64];
+void OnFile(HTTPStatus status, any value, const char[] error) { g_FileStatus = status; strcopy(g_FileError, sizeof(g_FileError), error); }
+
+public void Test_Floats()
+{
+	JSONArray a = new JSONArray();
+	a.PushFloat(3.4e38); a.PushFloat(123456.789); a.PushFloat(1.0e16); a.PushFloat(1.0e17); a.PushFloat(9.999999e-5);
+	char s[256];
+	a.ToString(s, sizeof(s), JSON_COMPACT);
+	SPTest_AssertStrEquals("[3.3999999521443642e38,123456.7890625,10000000272564224.0,99999998430674944.0,9.9999990197829902e-5]", s);
+	a.ToString(s, sizeof(s), JSON_COMPACT | JSON_REAL_PRECISION(3));
+	SPTest_AssertStrEquals("[3.4e38,1.23e5,1e16,1e17,0.0001]", s);
+}
+
+public void Test_FilesFormsAndClient()
+{
+	HTTPRequest r = new HTTPRequest("https://x/file");
+	r.DownloadFile("data/out.txt", OnFile, 1);
+	RIPExtFake_Respond(HTTPStatus_OK, "hello");
+	SPTest_AssertEquals(200, g_FileStatus);
+	char s[128];
+	SPTest_Assert(RIPExtFake_GetFile("data/out.txt", s, sizeof(s)));
+	SPTest_AssertStrEquals("hello", s);
+	RIPExtFake_GetRequestHeader(-1, "accept", s, sizeof(s));
+	SPTest_AssertStrEquals("*/*", s);
+
+	RIPExtFake_SetFile("up.bin", "payload");
+	r = new HTTPRequest("https://x/up");
+	r.UploadFile("up.bin", OnFile);
+	RIPExtFake_GetRequestMethod(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("PUT", s);
+	RIPExtFake_GetRequestBody(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("payload", s);
+	RIPExtFake_RespondError("Could not resolve host");
+	SPTest_AssertEquals(0, g_FileStatus);
+	SPTest_AssertStrEquals("Could not resolve host", g_FileError);
+
+	r = new HTTPRequest("https://x/form");
+	r.AppendFormParam("a", "1 2");
+	r.AppendFormParam("b", "%s", "x/y");
+	r.PostForm(OnUser);
+	RIPExtFake_GetRequestBody(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("a=1%202&b=x%2Fy", s);
+	RIPExtFake_GetRequestHeader(-1, "Content-Type", s, sizeof(s));
+	SPTest_AssertStrEquals("application/x-www-form-urlencoded", s);
+	RIPExtFake_Respond(HTTPStatus_NoContent);
+
+	HTTPClient c = new HTTPClient("https://api");
+	c.SetHeader("Token", "t");
+	c.Get("users/1", OnUser);
+	RIPExtFake_AssertRequested("GET", "https://api/users/1");
+	RIPExtFake_GetRequestHeader(-1, "token", s, sizeof(s));
+	SPTest_AssertStrEquals("t", s);
+	RIPExtFake_Respond(HTTPStatus_OK, "{\"name\": \"C\"}", "X-Rate: 5\nContent-Type: application/json");
+	SPTest_AssertStrEquals("C", g_Name);
+	delete c;
+
+	JSONObject o = new JSONObject();
+	o.SetString("k", "v");
+	SPTest_Assert(o.ToFile("cfg.json", JSON_COMPACT));
+	RIPExtFake_GetFile("cfg.json", s, sizeof(s));
+	SPTest_AssertStrEquals("{\"k\":\"v\"}", s);
+	JSONObject back = JSONObject.FromFile("cfg.json");
+	back.GetString("k", s, sizeof(s));
+	SPTest_AssertStrEquals("v", s);
+	SPTest_AssertEquals(4, RIPExtFake_RequestCount());
+	SPTest_AssertEquals(0, RIPExtFake_WaitingCount());
+}
+
+public void Test_Error_BadEscape() { JSONObject.FromString("{\"a\": \"\\q\"}"); }
+public void Test_Error_LoneSurrogate() { JSONObject.FromString("[\"\\udc00\"]"); }
+public void Test_Error_BigInt() { JSONArray.FromString("[9223372036854775808]"); }
+public void Test_Error_Newline() { JSONArray.FromString("[\n1,\n\"a\nb\"]"); }
+public void Test_Error_Leading0() { JSONArray.FromString("[01]"); }
+public void Test_Error_Word() { JSONArray.FromString("[nul]"); }
+public void Test_Error_NotObject() { JSONArray.FromString("1"); }
+public void Test_Error_Response()
+{
+	HTTPRequest r = new HTTPRequest("https://x");
+	r.Get(OnUser);
+	RIPExtFake_Respond(HTTPStatus_OK, "<html>");
+}
+`, `{"includes": [
+	"https://raw.githubusercontent.com/ErikMinekus/sm-ripext/main/pawn/scripting/include/ripext.inc",
+	"https://raw.githubusercontent.com/ErikMinekus/sm-ripext/main/pawn/scripting/include/ripext/json.inc",
+	"https://raw.githubusercontent.com/ErikMinekus/sm-ripext/main/pawn/scripting/include/ripext/http.inc"
+]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_Syntax":        "Invalid JSON in line 1, column 7: unexpected token near '}'",
+		"Test_Error_Empty":         "Invalid JSON in line 1, column 0: '[' or '{' expected near end of file",
+		"Test_Error_Trailing":      "Invalid JSON in line 1, column 5: end of file expected near 'x'",
+		"Test_Error_Missing":       "Could not retrieve value for key 'nope'",
+		"Test_Error_BadEscape":     "invalid escape near '\"\\q'",
+		"Test_Error_LoneSurrogate": "invalid Unicode '\\uDC00'",
+		"Test_Error_BigInt":        "too big integer near '9223372036854775808'",
+		"Test_Error_Newline":       "Invalid JSON in line 3, column 2: unexpected newline near '\"a'",
+		"Test_Error_Leading0":      "invalid token near '0'",
+		"Test_Error_Word":          "invalid token near 'nul'",
+		"Test_Error_NotObject":     "'[' or '{' expected near '1'",
+		"Test_Error_Response":      "'[' or '{' expected near '<'",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
 func TestTestNatives_SetClientStateAndEntityNetClasses(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>

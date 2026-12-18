@@ -67,12 +67,15 @@ Read the reference that matches the task before writing much code:
   "includes": ["https://raw.githubusercontent.com/asherkin/TF2Items/master/pawn/tf2items.inc"],
   "includeDirs": ["scripting/include"],
   "map": "ctf_2fort",
+  "game": "tf",
   "convars": {"tf_bot_quota": "0"}
 }
 ```
 
 `gameRoot` stands in for `addons/sourcemod`: `gamedata/` and `configs/` are read from it and `BuildPath(Path_SM, ...)`
-resolves against it. Relative paths are relative to the `sptest.json`.
+resolves against it. Relative paths are relative to the `sptest.json`. `game` is the game folder the server runs as
+(`tf` by default; also `cstrike`, `csgo`, `dod`, `hl2mp`, `left4dead2` and the other games SourceMod supports), see
+[recipes](references/recipes.md#games).
 
 ### 2. Read the plugin before writing tests
 

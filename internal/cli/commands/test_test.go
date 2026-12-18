@@ -120,6 +120,33 @@ func TestNewTestCommand_FailsWhenTheFileDoesNotCompile(t *testing.T) {
 	}
 }
 
+func TestNewTestCommand_RunsTheTestsAsTheGameGiven(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plugin_test.sp")
+	source := "#include <sptest>\npublic void Test_Engine() { SPTest_AssertEquals(Engine_CSS, GetEngineVersion()); }\n"
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := call(t, NewTestCommand(), "--game", "cstrike", path)
+
+	if err != nil || !strings.Contains(output, "1 tests passed") {
+		t.Errorf("Call() = %v, output = %q; want the test to pass on CS:S", err, output)
+	}
+}
+
+func TestNewTestCommand_FailsForAnUnknownGame(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plugin_test.sp")
+	if err := os.WriteFile(path, []byte("#include <sptest>\npublic void Test_A() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := call(t, NewTestCommand(), "--game", "quake", path)
+
+	if !errors.Is(err, console.ErrFailure) || !strings.Contains(output, "unknown game") {
+		t.Errorf("Call() = %v, output = %q; want the unknown game", err, output)
+	}
+}
+
 func TestNewTestCommand_FailsWhenNoTestFileMatches(t *testing.T) {
 	t.Chdir(t.TempDir())
 

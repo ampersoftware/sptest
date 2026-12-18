@@ -92,7 +92,7 @@ jobs:
         run: echo "SPTEST_CACHE=${{ runner.temp }}/sptest-cache" >> "$GITHUB_ENV"
 
       - name: Cache the SourceMod toolchain
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/sptest-cache
           key: sptest-${{ runner.os }}-${{ inputs.sourcemod }}-${{ hashFiles(format('{0}/**/sptest.json', inputs.working-directory)) }}
@@ -127,7 +127,7 @@ jobs:
 
       - name: Upload coverage
         if: ${{ inputs.coverage && !cancelled() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: sptest-coverage
           path: ${{ runner.temp }}/sptest-coverage.lcov

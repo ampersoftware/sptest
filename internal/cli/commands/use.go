@@ -8,10 +8,10 @@ import (
 	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 
-// NewFetchCommand returns `sptest fetch`, which downloads a SourceMod compiler
+// NewUseCommand returns `sptest use`, which downloads a SourceMod compiler
 // and its includes into the cache ahead of time.
-func NewFetchCommand() console.Command {
-	return console.NewCommand("fetch", func(c console.Command, args []string) error {
+func NewUseCommand() console.Command {
+	return console.NewCommand("use", func(c console.Command, args []string) error {
 		version := sptest.DefaultVersion
 		if len(args) > 0 {
 			version = args[0]

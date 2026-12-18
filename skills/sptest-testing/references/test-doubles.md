@@ -138,7 +138,7 @@ Helpers they add for tests:
   `DownloadFile`, `UploadFile`, `ToFile` and `FromFile` live in memory: `RIPExtFake_SetFile(path, contents)`,
   `RIPExtFake_GetFile(path, buffer, maxlength)`.
 
-Read the fake's source for the exact helper signatures: `sptest include <dir>` writes them out, or in the sptest
+Read the fake's source for the exact helper signatures: `sptest includes <fake> --dir <dir>` writes them out, or in the sptest
 repository they are in `pkg/sptest/include/sptest/`.
 
 ## Writing a reusable fake of your own

@@ -8,8 +8,8 @@ import (
 	"github.com/ampersoftware/sptest/internal/console"
 )
 
-func TestNewFetchCommand_ShowsWhereTheToolchainIs(t *testing.T) {
-	output, err := call(t, NewFetchCommand(), "1.12")
+func TestNewUseCommand_ShowsWhereTheToolchainIs(t *testing.T) {
+	output, err := call(t, NewUseCommand(), "1.12")
 
 	if err != nil {
 		t.Fatalf("Call() = %v", err)
@@ -21,8 +21,8 @@ func TestNewFetchCommand_ShowsWhereTheToolchainIs(t *testing.T) {
 	}
 }
 
-func TestNewFetchCommand_FailsForAnUnknownVersion(t *testing.T) {
-	output, err := call(t, NewFetchCommand(), "0.1")
+func TestNewUseCommand_FailsForAnUnknownVersion(t *testing.T) {
+	output, err := call(t, NewUseCommand(), "0.1")
 
 	if !errors.Is(err, console.ErrFailure) || !strings.Contains(output, "FAIL") {
 		t.Errorf("Call() = %v, output = %q; want a failure", err, output)

@@ -140,10 +140,12 @@ Inside the sptest repository itself, use `go run ./cmd/sptest test ...` instead 
 installed: `go install github.com/ampersoftware/sptest/cmd/sptest@latest`.
 
 Other flags: `--json` (one JSON event per line, for tools; this is what the VS Code extension reads),
-`--sm 1.11` (SourceMod version), `--include <url>` (repeatable), `--game-root <dir>`. The first run
+`--sm 1.11` (SourceMod version), `--include <url>` (repeatable), `--game-root <dir>`, `--game csgo` (the game to run
+as; `SPTEST_GAME` sets it too, for a CI matrix). The first run
 downloads the compiler and SourceMod's includes into a cache (`SPTEST_CACHE` overrides where); without network, run
-`sptest fetch 1.12` beforehand. `sptest include [dir]` writes `sptest.inc` and the fakes into `scripting/include` so
-editors resolve `#include <sptest>` — run it only if the user wants editor support.
+`sptest use 1.12` beforehand. `sptest includes [fake...] [--dir <dir>]` writes `sptest.inc` and
+the named fakes (by default the ones the plugins in the directory include) into `scripting/include` so editors resolve
+`#include <sptest>` — run it only if the user wants editor support.
 
 Exit code 1 means a compile error or a failed test; warnings (risky tests, `SPTest_Warn`) and skips don't fail the run.
 

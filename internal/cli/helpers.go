@@ -12,7 +12,7 @@ func NewApplication(version string) console.Command {
 		SetDescription("Test SourceMod plugins.").
 		AddCommand(
 			commands.NewTestCommand(),
-			commands.NewFetchCommand(),
-			commands.NewIncludeCommand(),
+			commands.NewUseCommand(),
+			commands.NewIncludesCommand(),
 		)
 }

@@ -116,7 +116,7 @@ jobs:
           key: sptest-toolchain-${{ runner.os }}-1.12
 
       - name: Fetch the SourceMod toolchain
-        run: go run ./cmd/sptest fetch 1.12
+        run: go run ./cmd/sptest use 1.12
 
       - name: Build
         run: go build ./...

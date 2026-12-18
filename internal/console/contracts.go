@@ -79,6 +79,10 @@ type Components interface {
 	Line(text string)
 	// Task runs callback while showing it is busy, then writes title with whether it succeeded.
 	Task(ctx context.Context, title string, callback func(ctx context.Context) error) error
+	// MultiSelect asks the operator to pick any of options, with selected
+	// picked to begin with, and returns what they picked in the order of
+	// options. Off a terminal it returns selected without asking.
+	MultiSelect(ctx context.Context, title string, options, selected []string) ([]string, error)
 
 	// SetOutput sets where components write to.
 	SetOutput(writer io.Writer)

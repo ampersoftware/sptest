@@ -53,3 +53,22 @@ func TestComponents_TaskReportsTheOutcome(t *testing.T) {
 		t.Errorf("output = %q, want DONE and FAIL", text)
 	}
 }
+
+func TestComponents_MultiSelectReturnsTheSelectionOffATerminal(t *testing.T) {
+	var output bytes.Buffer
+	c := newComponents(&output)
+
+	picked, err := c.MultiSelect(t.Context(), "Fakes", []string{"a", "b", "c"}, []string{"b"})
+
+	if err != nil || len(picked) != 1 || picked[0] != "b" || output.Len() != 0 {
+		t.Errorf("MultiSelect() = %q, %v, output %q; want [b] without asking", picked, err, output.String())
+	}
+}
+
+func TestComponents_PromptThemeUsesSourceModColors(t *testing.T) {
+	styles := newComponents(nil).promptTheme(true)
+
+	if styles.Focused.Title.GetForeground() != sourceModYellow || styles.Focused.Base.GetBorderLeftForeground() != sourceModSky {
+		t.Errorf("prompt theme title %v, border %v; want SourceMod yellow and blue", styles.Focused.Title.GetForeground(), styles.Focused.Base.GetBorderLeftForeground())
+	}
+}

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
+	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
@@ -18,6 +20,8 @@ const (
 	maxWidth = 80
 	// spinnerInterval is how long each spinner frame shows.
 	spinnerInterval = time.Second / 12
+	// promptRows is how many options a prompt shows at once; more scroll.
+	promptRows = 10
 )
 
 var (
@@ -91,7 +95,61 @@ func (c *components) Task(ctx context.Context, title string, callback func(ctx c
 	return nil
 }
 
+// MultiSelect shows a checklist of options on a terminal, with selected ticked.
+func (c *components) MultiSelect(ctx context.Context, title string, options, selected []string) ([]string, error) {
+	if !c.isTerminal() || !term.IsTerminal(os.Stdin.Fd()) {
+		return selected, nil
+	}
+	choices := make([]huh.Option[string], 0, len(options))
+	for _, option := range options {
+		choices = append(choices, huh.NewOption(option, option).Selected(slices.Contains(selected, option)))
+	}
+	var picked []string
+	field := huh.NewMultiSelect[string]().
+		Title(title).
+		Options(choices...).
+		Value(&picked).
+		Height(promptRows + lipgloss.Height(title)) // the height counts the title row too
+	err := huh.NewForm(huh.NewGroup(field)).
+		WithTheme(huh.ThemeFunc(c.promptTheme)).
+		WithOutput(c.output).
+		WithShowHelp(true).
+		RunWithContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return picked, nil
+}
+
 func (c *components) SetOutput(writer io.Writer) { c.output = writer }
+
+// promptTheme styles prompts in SourceMod's blue and yellow.
+func (c *components) promptTheme(isDark bool) *huh.Styles {
+	t := huh.ThemeBase(isDark)
+	lightDark := lipgloss.LightDark(isDark)
+	blue := lightDark(sourceModBlue, sourceModSky)
+	yellow := lightDark(lipgloss.Color("#b38600"), sourceModYellow)
+
+	t.Focused.Base = t.Focused.Base.BorderForeground(blue)
+	t.Focused.Card = t.Focused.Base
+	t.Focused.Title = t.Focused.Title.Foreground(yellow).Bold(true)
+	t.Focused.Description = t.Focused.Description.Foreground(detailColor)
+	t.Focused.MultiSelectSelector = t.Focused.MultiSelectSelector.Foreground(yellow)
+	t.Focused.SelectSelector = t.Focused.SelectSelector.Foreground(yellow)
+	t.Focused.SelectedOption = t.Focused.SelectedOption.Foreground(blue)
+	t.Focused.SelectedPrefix = lipgloss.NewStyle().Foreground(blue).SetString("[•] ")
+	t.Focused.UnselectedPrefix = lipgloss.NewStyle().Foreground(detailColor).SetString("[ ] ")
+	t.Focused.ErrorIndicator = t.Focused.ErrorIndicator.Foreground(errorColor)
+	t.Focused.ErrorMessage = t.Focused.ErrorMessage.Foreground(errorColor)
+
+	t.Blurred = t.Focused
+	t.Blurred.Base = t.Focused.Base.BorderStyle(lipgloss.HiddenBorder())
+	t.Blurred.Card = t.Blurred.Base
+	t.Blurred.MultiSelectSelector = lipgloss.NewStyle().SetString("  ")
+	t.Help.ShortKey = t.Help.ShortKey.Foreground(yellow)
+	t.Help.ShortDesc = t.Help.ShortDesc.Foreground(detailColor)
+	return t
+}
 
 // badge writes message behind a badge naming its level.
 func (c *components) badge(style lipgloss.Style, label, message string) {

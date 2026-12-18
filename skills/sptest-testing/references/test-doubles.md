@@ -23,6 +23,7 @@ without a double (see recipes.md, "A library plugin's own API").
 | To count calls to a native the server already implements, keeping its behaviour | `SPTest_SpyNative("Name")` |
 | `LibraryExists("name")` to be true | `SPTest_AddLibrary("name")` |
 | A whole TF2 extension | `#include <sptest/tf2attributes>`, `<sptest/tf_econ_data>`, `<sptest/tf2items>` |
+| JSON and HTTP from REST in Pawn | `#include <sptest/ripext>` |
 
 All of them last for the current test only. Put them in `BeforePluginStart` when `OnPluginStart` (or `OnMapStart`,
 `OnConfigsExecuted`, `OnLibraryAdded`...) calls the native; otherwise in the test itself. The name must be a native
@@ -106,6 +107,7 @@ so it must be on the include path (`"includes"` URL or `"includeDirs"` in `sptes
 #include <sptest/tf2attributes>   // attributes stored per entity; library "tf2attributes"
 #include <sptest/tf_econ_data>    // item schema the test defines; library "tf_econ_data"
 #include <sptest/tf2items>        // items as real handles; GiveNamedItem creates the entity; library "TF2Items"
+#include <sptest/ripext>          // JSON as jansson does it; HTTP requests wait for the test; library "ripext"
 ```
 
 Helpers they add for tests:
@@ -122,6 +124,19 @@ Helpers they add for tests:
   with def index, quality, level and owner, but doesn't equip it (`EquipPlayerWeapon` does, in the `SPTest_DefineItem` slot).
   `TF2ItemsFake_GetAttribute(entity, attribute, float &value)` reads an attribute the item set. The
   `TF2Items_OnGiveNamedItem` forwards are the game's to fire: call the plugin's forward from the test to test it.
+- **ripext**: needs `ripext.inc`, `ripext/json.inc` and `ripext/http.inc` (three `"includes"` URLs under
+  `.../sm-ripext/main/pawn/scripting/include/`; the path below `include/` is kept). JSON handles are real and shared
+  like jansson's; `ToString` output and `FromString` errors match jansson (floats are 32-bit, so a float read from
+  JSON is written back with the float's digits). No request leaves the server: each one waits until
+  `RIPExtFake_Respond(status, body = "", headers = "")` answers the oldest now, or `RIPExtFake_RespondError(error)`
+  fails it, or `RIPExtFake_SetResponse(method, url, status, body, headers)` answers matching ones on the next frame
+  (`SPTest_Wait`; set it in `BeforePluginStart` for requests `OnPluginStart` makes). Headers are `"Name: value"`
+  lines. Inspect with `RIPExtFake_RequestCount()`, `RIPExtFake_WaitingCount()`, `RIPExtFake_FindRequest(method, url)`,
+  `RIPExtFake_AssertRequested(method, url)` / `AssertNotRequested`, and per request (index, or -1 for the last)
+  `RIPExtFake_GetRequestURL`, `GetRequestMethod`, `GetRequestBody`, `GetRequestData` (the posted JSON as a handle) and
+  `GetRequestHeader`. A URL without `?` matches with or without the query; method `""` matches any. Files for
+  `DownloadFile`, `UploadFile`, `ToFile` and `FromFile` live in memory: `RIPExtFake_SetFile(path, contents)`,
+  `RIPExtFake_GetFile(path, buffer, maxlength)`.
 
 Read the fake's source for the exact helper signatures: `sptest include <dir>` writes them out, or in the sptest
 repository they are in `pkg/sptest/include/sptest/`.

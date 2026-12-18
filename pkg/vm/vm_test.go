@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ampersoftware/sptest/pkg/toolchain"
+	"github.com/ampersoftware/sptest/internal/toolchain"
 )
 
 // loadPlugin compiles source with SourceMod 1.12's compiler and loads it.

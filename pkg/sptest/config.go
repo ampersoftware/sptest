@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ampersoftware/sptest/internal/toolchain"
 	"github.com/ampersoftware/sptest/pkg/smx"
 	"github.com/ampersoftware/sptest/pkg/sourcemod"
-	"github.com/ampersoftware/sptest/pkg/toolchain"
 	"github.com/ampersoftware/sptest/pkg/vm"
 )
 

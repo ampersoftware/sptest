@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ampersoftware/sptest/internal/toolchain"
 	"github.com/ampersoftware/sptest/pkg/smx"
-	"github.com/ampersoftware/sptest/pkg/toolchain"
 )
 
 // loadServer compiles source with SourceMod 1.12's compiler (sourcemod.inc is

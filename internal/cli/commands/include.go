@@ -3,7 +3,7 @@ package commands
 import (
 	"path/filepath"
 
-	"github.com/ampersoftware/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/internal/console"
 	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 

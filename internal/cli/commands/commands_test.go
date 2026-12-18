@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/ampersoftware/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/internal/console"
 )
 
 // call runs cmd with args, writing to a buffer, and returns what it wrote.

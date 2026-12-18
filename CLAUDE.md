@@ -26,7 +26,7 @@ it), so only the first run needs network access.
 
 ## Architecture
 
-- `pkg/toolchain` — fetches spcomp and SourceMod's `scripting/include` for a SourceMod branch from the build server
+- `internal/toolchain` — fetches spcomp and SourceMod's `scripting/include` for a SourceMod branch from the build server
   (`sm.alliedmods.net/smdrop`) and runs the compiler. Windows packages are zips read with HTTP range requests so only
   the compiler and includes are downloaded (the full package trips antivirus on its extension DLLs); Linux packages are
   streamed tarballs. Nothing from SourceMod is vendored into this repo.
@@ -38,7 +38,7 @@ it), so only the first run needs network access.
   (shared by every plugin loaded from one image) and maps them to source lines through `smx.Image.Lines`. Script errors travel as a
   `scriptPanic` and surface from `Invoke` as a `*RuntimeError` with the SourcePawn call stack.
 
-- `pkg/keyvalues` � Valve KeyValues parser (gamedata, configs).
+- `internal/keyvalues` � Valve KeyValues parser (gamedata, configs).
 - `pkg/sourcemod` � the fake server. `server` holds the game state (entities, clients, convars, timers, events,
   commands, handles, the fake address space, detours and the log of recorded calls) and drives the plugin through its
   forwards; each `*_natives` struct binds one area of natives to it. Natives whose effect lives outside the server
@@ -47,7 +47,7 @@ it), so only the first run needs network access.
 - `pkg/sptest` � compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,
   and runs each `Test_` function on a fresh server (`suite`, which also adds up coverage of the plugin's own files); `test_natives` implements `sptest.inc`. `Load` and
   `Plugin` are the Go test API.
-- `pkg/console`, `internal/cli` � the CLI, after nodex-agent's console package: cobra + fang commands built with
+- `internal/console`, `internal/cli` � the CLI, after nodex-agent's console package: cobra + fang commands built with
   `console.NewCommand(name, handler)`, Laravel-style `Components` for output, one `NewXCommand()` per file in
   `internal/cli/commands`, `cmd/sptest/main.go` only calls `cli.NewApplication(Version)`.
 

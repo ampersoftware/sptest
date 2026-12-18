@@ -3,9 +3,9 @@ package commands
 import (
 	"context"
 
-	"github.com/ampersoftware/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/internal/console"
+	"github.com/ampersoftware/sptest/internal/toolchain"
 	"github.com/ampersoftware/sptest/pkg/sptest"
-	"github.com/ampersoftware/sptest/pkg/toolchain"
 )
 
 // NewFetchCommand returns `sptest fetch`, which downloads a SourceMod compiler

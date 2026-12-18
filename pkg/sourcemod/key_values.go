@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ampersoftware/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/internal/keyvalues"
 )
 
 // KvDataTypes values: the type a key's value was last set as.

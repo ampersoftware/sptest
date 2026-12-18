@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ampersoftware/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/internal/keyvalues"
 	"github.com/ampersoftware/sptest/pkg/vm"
 )
 

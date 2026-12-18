@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ampersoftware/sptest/pkg/keyvalues"
+	"github.com/ampersoftware/sptest/internal/keyvalues"
 )
 
 // gameDataSections are the sections of a gamedata file the fake reads.

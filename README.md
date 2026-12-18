@@ -335,15 +335,15 @@ return 1
 
 ## Packages
 
-| Package                       | What it is                                        |
-|-------------------------------|---------------------------------------------------|
-| `pkg/sptest`                  | The test runner, `sptest.inc` and the Go test API |
-| `pkg/sourcemod`               | The fake SourceMod server                         |
-| `pkg/vm`                      | The SourcePawn interpreter                        |
-| `pkg/smx`                     | The `.smx` file parser                            |
-| `pkg/keyvalues`               | The Valve KeyValues parser                        |
-| `pkg/toolchain`               | Fetches and runs the SourcePawn compiler          |
-| `pkg/console`, `internal/cli` | The command line                                  |
+| Package                            | What it is                                        |
+|------------------------------------|---------------------------------------------------|
+| `pkg/sptest`                       | The test runner, `sptest.inc` and the Go test API |
+| `pkg/sourcemod`                    | The fake SourceMod server                         |
+| `pkg/vm`                           | The SourcePawn interpreter                        |
+| `pkg/smx`                          | The `.smx` file parser                            |
+| `internal/keyvalues`               | The Valve KeyValues parser                        |
+| `internal/toolchain`               | Fetches and runs the SourcePawn compiler          |
+| `internal/console`, `internal/cli` | The command line                                  |
 
 ## Contributing
 
@@ -356,7 +356,7 @@ go vet ./...
 gofmt -l -s .        # must print nothing
 ```
 
-Code under `pkg/` and `cmd/` follows the rules in [`.ai/rules`](.ai/rules/index.md); read the ones that apply to a
+Code under `pkg/`, `internal/` and `cmd/` follows the rules in [`.ai/rules`](.ai/rules/index.md); read the ones that apply to a
 file before changing it.
 
 ## Acknowledgements

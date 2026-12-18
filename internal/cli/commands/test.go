@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ampersoftware/sptest/pkg/console"
+	"github.com/ampersoftware/sptest/internal/console"
 	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 

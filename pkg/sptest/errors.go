@@ -9,4 +9,6 @@ var (
 	ErrBadConfig = errors.New("sptest: invalid config file")
 	// ErrNoTests is returned when a test file declares no Test_ functions.
 	ErrNoTests = errors.New("sptest: no tests found")
+	// ErrUnknownFake is returned when WriteInclude is asked for a fake sptest does not have.
+	ErrUnknownFake = errors.New("sptest: no such fake")
 )

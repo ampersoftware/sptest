@@ -60,9 +60,12 @@ jobs:
           version: '~> v2'
           args: check
 
+      - name: Install the shadow analyzer
+        run: go install golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest
+
       - name: Check for shadowed variables
         run: |
-          OUTPUT="$(go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./... 2>&1 || true)"
+          OUTPUT="$("$(go env GOPATH)/bin/shadow" -strict ./... 2>&1 || true)"
           if [ -n "$OUTPUT" ]; then
             echo "::error::variables are shadowed"
             echo "$OUTPUT"

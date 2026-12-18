@@ -192,6 +192,20 @@ steps:
   - run: sptest test scripting --game ${{ matrix.game }}
 ```
 
+or, with sptest's reusable workflow, which names each game's coverage artifact `sptest-coverage-<game>`:
+
+```yaml
+jobs:
+  tests:
+    strategy:
+      matrix:
+        game: [tf, cstrike, csgo]
+    uses: ampersoftware/sptest/.github/workflows/sptest.yml@main
+    with:
+      paths: scripting/...
+      game: ${{ matrix.game }}
+```
+
 A test that only makes sense on some games checks `GetEngineVersion()` and calls `SPTest_Skip`.
 
 The CS Tools natives record what they do (`CS_RespawnPlayer(1)`, `CS_SwitchTeam(1, 3)`, `CS_TerminateRound(5, 7)`,

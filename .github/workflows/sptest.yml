@@ -36,12 +36,16 @@ on:
         description: Directory standing in for addons/sourcemod (gamedata/, configs/), relative to working-directory.
         type: string
         default: ''
+      game:
+        description: Game folder the fake server runs as (tf, cstrike, csgo, ...). Empty uses sptest.json, else tf. Pass a matrix value to test every supported game.
+        type: string
+        default: ''
       filter:
         description: Only run tests whose name contains this text.
         type: string
         default: ''
       coverage:
-        description: Show coverage and upload it as an LCOV artifact named sptest-coverage.
+        description: Show coverage and upload it as an LCOV artifact named sptest-coverage (sptest-coverage-<game> when game is set).
         type: boolean
         default: false
       runs-on:
@@ -65,7 +69,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 30
 
-    name: sptest
+    name: ${{ inputs.game && format('sptest ({0})', inputs.game) || 'sptest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -107,6 +111,7 @@ jobs:
           SOURCEMOD: ${{ inputs.sourcemod }}
           INCLUDES: ${{ inputs.includes }}
           GAME_ROOT: ${{ inputs.game-root }}
+          GAME: ${{ inputs.game }}
           FILTER: ${{ inputs.filter }}
           COVERAGE: ${{ inputs.coverage }}
         run: |
@@ -115,6 +120,7 @@ jobs:
           args=()
           [ -n "$SOURCEMOD" ] && args+=(--sm "$SOURCEMOD")
           [ -n "$GAME_ROOT" ] && args+=(--game-root "$GAME_ROOT")
+          [ -n "$GAME" ] && args+=(--game "$GAME")
           [ -n "$FILTER" ] && args+=(--filter "$FILTER")
           [ "$COVERAGE" = "true" ] && args+=(--coverage-profile "$RUNNER_TEMP/sptest-coverage.lcov")
           while IFS= read -r include; do
@@ -129,6 +135,7 @@ jobs:
         if: ${{ inputs.coverage && !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: sptest-coverage
+          # A matrix over games calls this workflow once per game in the same run, and artifact names must be unique.
+          name: ${{ inputs.game && format('sptest-coverage-{0}', inputs.game) || 'sptest-coverage' }}
           path: ${{ runner.temp }}/sptest-coverage.lcov
           if-no-files-found: ignore

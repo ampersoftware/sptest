@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// TickInterval is the length of one server frame in seconds (TF2's 66.67 tick rate).
-	TickInterval float32 = 0.015
+	// DefaultGame is the game folder of the game a server runs unless WithGame changes it.
+	DefaultGame = "tf"
 	// DefaultMaxClients is the MaxClients a server reports unless WithMaxClients changes it.
 	DefaultMaxClients = 33
 	// MaxEntities is the size of the entity table.
@@ -86,6 +86,11 @@ type Server interface {
 	Advance(seconds float32) error
 	// GameTime returns the seconds of game time since the server started.
 	GameTime() float32
+	// Game returns the game folder of the game the server runs, such as "tf" or "csgo".
+	Game() string
+	// TickInterval returns the length of one server frame in seconds, the
+	// game's default tick rate: 0.015 on TF2 and CS:S, 1/64 on CS:GO.
+	TickInterval() float32
 	// SetTime sets the time the server's clock shows now, which GetTime and
 	// FormatTime read. The clock moves on with game time and starts at
 	// 2025-01-01 00:00:00 UTC.
@@ -223,8 +228,8 @@ type Server interface {
 	// hint, center, hud or console, then the client index).
 	Output() []string
 	// Calls returns the calls the plugin made to natives whose effect lives
-	// outside the fake server (SDKCall, ClientCommand, TF2 and extension
-	// natives), rendered as `Name(arg, "string", 1.5)`.
+	// outside the fake server (SDKCall, ClientCommand, TF2, Counter-Strike
+	// and other extension natives), rendered as `Name(arg, "string", 1.5)`.
 	Calls() []string
 	// Errors returns every script error raised while the server ran plugin code.
 	Errors() []error

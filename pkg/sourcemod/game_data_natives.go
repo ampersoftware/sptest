@@ -100,7 +100,7 @@ func (n *gameDataNatives) loadGameData(c vm.Call) int32 {
 	if err != nil {
 		c.Throw("unable to parse gamedata file %q: %v", file, err)
 	}
-	return n.s.handles.alloc(newGameData(file, root))
+	return n.s.handles.alloc(newGameData(file, root, n.s.game))
 }
 
 // GameData.GetOffset(const char[] key)

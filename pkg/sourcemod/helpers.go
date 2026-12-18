@@ -1,7 +1,11 @@
 package sourcemod
 
 import (
+	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/ampersoftware/sptest/pkg/smx"
@@ -15,12 +19,42 @@ func Load(image smx.Image, opts ...Option) (Server, error) {
 	for _, opt := range opts {
 		opt(s)
 	}
+	if s.unknownGame != "" {
+		return nil, fmt.Errorf("%w: %q (supported: %s)", ErrUnknownGame, s.unknownGame, strings.Join(Games(), ", "))
+	}
 	plugin, err := vm.Load(image, s.natives())
 	if err != nil {
 		return nil, err
 	}
 	s.attach(plugin)
 	return s, nil
+}
+
+// Games returns the game folders of the games a server can run, sorted:
+// "tf", "cstrike", "csgo", "left4dead2" and the other games SourceMod supports.
+func Games() []string {
+	return slices.Sorted(maps.Keys(games))
+}
+
+// WithGame makes the server run the game whose game folder is folder, such as
+// "cstrike" or "csgo" (see Games). The game decides what GetEngineVersion,
+// GetGameFolderName and GetGameDescription report, which gamedata blocks
+// apply, the tick rate, the default command line, and which game extension is
+// loaded: TF2 Tools on "tf", CS Tools on "cstrike" and "csgo". A plugin that
+// requires the other game's extension fails to load, as on a real server.
+// Load fails with ErrUnknownGame for a folder that is not one of Games.
+func WithGame(folder string) Option {
+	return func(s *server) {
+		g, ok := games[strings.ToLower(folder)]
+		if !ok {
+			s.unknownGame = folder
+			return
+		}
+		if s.commandLine == s.game.commandLine() {
+			s.commandLine = g.commandLine()
+		}
+		s.game, s.unknownGame = g, ""
+	}
 }
 
 // WithGameRoot sets the directory that stands in for addons/sourcemod: the

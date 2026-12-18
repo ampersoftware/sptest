@@ -261,7 +261,7 @@ func (n *timeNatives) getSysTickCount(vm.Call) int32 {
 
 // GetTickInterval()
 func (n *timeNatives) getTickInterval(vm.Call) int32 {
-	return vm.Float(TickInterval)
+	return vm.Float(n.s.game.tickInterval)
 }
 
 // GetTickedTime()

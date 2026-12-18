@@ -62,7 +62,7 @@ public void OnGameFrame() { g_Frames++; PrintToServer("%d", g_Frames); }
 	if got := len(s.Output()); got != 3 {
 		t.Errorf("OnGameFrame ran %d times, want 3", got)
 	}
-	if got, want := s.GameTime(), 3*TickInterval; got != want {
+	if got, want := s.GameTime(), 3*s.TickInterval(); got != want {
 		t.Errorf("GameTime() = %v, want %v", got, want)
 	}
 }
@@ -74,7 +74,7 @@ func TestServer_AdvanceRunsEnoughFramesForTheTimeToPass(t *testing.T) {
 		t.Fatalf("Advance() = %v", err)
 	}
 
-	if got := s.GameTime(); got < 1 || got > 1+TickInterval {
+	if got := s.GameTime(); got < 1 || got > 1+s.TickInterval() {
 		t.Errorf("GameTime() = %v, want just over 1", got)
 	}
 }
@@ -598,7 +598,7 @@ func TestServer_TimeMovesWithGameTimeFromTheTimeSet(t *testing.T) {
 
 func TestServer_SetCommandLineIsWhatCommandLineReturns(t *testing.T) {
 	s := loadServer(t, ``)
-	if s.CommandLine() != defaultCommandLine {
+	if s.CommandLine() != s.game.commandLine() {
 		t.Errorf("CommandLine() = %q, want the default", s.CommandLine())
 	}
 
@@ -653,5 +653,36 @@ func TestServer_ClientConVarReadsBackWhatSetClientConVarSet(t *testing.T) {
 	}
 	if err = s.SetClientConVar(5, "cl_language", "german"); !errors.Is(err, ErrNoClient) {
 		t.Errorf("SetClientConVar(empty slot) = %v, want ErrNoClient", err)
+	}
+}
+
+func TestServer_StartFailsAPluginThatRequiresAnotherGamesExtension(t *testing.T) {
+	s := loadServer(t, `
+#define REQUIRE_EXTENSIONS
+#include <tf2>
+public void OnPluginStart() { PrintToServer("started"); }
+`, WithGame("cstrike"))
+
+	err := s.Start()
+
+	if !errors.Is(err, ErrPluginFailed) || len(s.Output()) != 0 {
+		t.Errorf("Start() = %v with output %q, want ErrPluginFailed before OnPluginStart", err, s.Output())
+	}
+	if state, _ := s.FailState(); state != `Required extension "TF2 Tools" file("game.tf2.ext") not running` {
+		t.Errorf("FailState() = %q, want the missing extension", state)
+	}
+}
+
+func TestServer_StartLoadsAPluginWhereItsGameExtensionIsOptionalOrRunning(t *testing.T) {
+	for _, c := range []struct{ game, source string }{
+		{"tf", "#define REQUIRE_EXTENSIONS\n#include <tf2>"},
+		{"csgo", "#define REQUIRE_EXTENSIONS\n#include <cstrike>"},
+		{"cstrike", "#undef REQUIRE_EXTENSIONS\n#include <tf2>"},
+	} {
+		s := loadServer(t, c.source+"\npublic void OnPluginStart() { PrintToServer(\"started\"); }\n", WithGame(c.game))
+
+		if err := s.Start(); err != nil || len(s.Output()) != 1 {
+			t.Errorf("%s: Start() = %v with output %q, want the plugin started", c.game, err, s.Output())
+		}
 	}
 }

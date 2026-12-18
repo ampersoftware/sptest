@@ -229,3 +229,21 @@ public void OnPluginStart()
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }
+
+func TestPluginNatives_ExtensionFileStatusFindsOnlyTheGamesOwnExtension(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	PrintToServer("%d %d %d", GetExtensionFileStatus("game.tf2.ext"), GetExtensionFileStatus("game.cstrike.ext"),
+		GetExtensionFileStatus("sdktools.ext"));
+}
+`, WithGame("csgo"))
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"-2 1 1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}

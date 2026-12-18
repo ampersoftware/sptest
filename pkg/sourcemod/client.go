@@ -53,6 +53,12 @@ type client struct {
 	// ShowHudText.
 	hudUsed  [hudChannels]int64
 	hudOwner [hudChannels]*hudSynchronizer
+	// clanTag, mvps, contribution and assists are the Counter-Strike
+	// scoreboard values the CS_ natives set and read.
+	clanTag      string
+	mvps         int32
+	contribution int32
+	assists      int32
 }
 
 // fake reports whether the client is a bot, SourceTV or Replay.

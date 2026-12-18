@@ -184,3 +184,32 @@ public void Show(int client)
 		t.Errorf("Calls() = %q, want %q", got, want)
 	}
 }
+
+func TestHalfLifeNatives_DescribeTheGameTheServerRuns(t *testing.T) {
+	cases := []struct{ game, want string }{
+		{"tf", "17 35 tf Team Fortress 0.015000"},
+		{"cstrike", "13 34 cstrike Counter-Strike: Source 0.015000"},
+		{"csgo", "12 80 csgo Counter-Strike: Global Offensive 0.015625"},
+		{"left4dead2", "7 50 left4dead2 Left 4 Dead 2 0.033333"},
+		{"insurgency", "21 0 insurgency Insurgency 0.015625"},
+	}
+	for _, c := range cases {
+		s := loadServer(t, `
+public void OnPluginStart()
+{
+	char folder[32], description[64];
+	GetGameFolderName(folder, sizeof(folder));
+	GetGameDescription(description, sizeof(description));
+	PrintToServer("%d %d %s %s %f", GetEngineVersion(), GuessSDKVersion(), folder, description, GetTickInterval());
+}
+`, WithGame(c.game))
+
+		if err := s.Start(); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := s.Output(); len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s: Output() = %q, want %q", c.game, got, c.want)
+		}
+	}
+}

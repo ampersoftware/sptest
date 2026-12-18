@@ -187,3 +187,161 @@ public Action OnSecond(int victim, int &attacker, int &inflictor, float &damage,
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }
+
+func TestEntityNatives_ReferencesFollowTheEntityAndGoStale(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+int g_Ref;
+public void OnPluginStart()
+{
+	int ent = CreateEntityByName("prop_dynamic");
+	g_Ref = EntIndexToEntRef(ent);
+	PrintToServer("%d %d %d %d", g_Ref < 0, EntRefToEntIndex(g_Ref) == ent, MakeCompatEntRef(g_Ref) == ent, IsValidEntity(g_Ref));
+	SetEntProp(g_Ref, Prop_Send, "m_iHealth", 5);
+	PrintToServer("%d %d %d", GetEntProp(ent, Prop_Send, "m_iHealth"), EntIndexToEntRef(1000), EntRefToEntIndex(-1));
+	RemoveEntity(g_Ref);
+}
+public void Check()
+{
+	int ent = CreateEntityByName("prop_dynamic");
+	PrintToServer("%d %d %d", EntRefToEntIndex(g_Ref), IsValidEntity(g_Ref), EntRefToEntIndex(ent) == ent);
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RunFrames(1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Check"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"1 1 1 1", "5 -1 -1", "-1 0 1"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestEntityNatives_EdictsCountsAndNetClasses(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+public void Describe(int ent)
+{
+	char netClass[32];
+	bool found = GetEntityNetClass(ent, netClass, sizeof(netClass));
+	PrintToServer("%d %s %d %d", found, netClass, GetEntityCount(), GetMaxEntities());
+	int edict = CreateEdict();
+	SetEdictFlags(edict, FL_EDICT_ALWAYS);
+	ChangeEdictState(edict);
+	PrintToServer("%d %d %d", IsEntNetworkable(edict), GetEdictFlags(edict) == FL_EDICT_ALWAYS | FL_EDICT_CHANGED, GetEntityCount());
+	RemoveEdict(edict);
+	PrintToServer("%d %d", IsValidEdict(edict), GetEntityCount());
+	RemoveEdict(0);
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ent, err := s.CreateEntity("obj_sentrygun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SetEntityNetClass(ent, "CObjectSentrygun"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = s.plugin.InvokeName("Describe", int32(ent))
+
+	if err == nil || !strings.Contains(err.Error(), "Cannot remove worldspawn") {
+		t.Errorf("Describe() = %v, want the worldspawn error", err)
+	}
+	want := []string{"1 CObjectSentrygun 2 2048", "1 1 3", "0 2"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got := s.EntityNetClass(ent); got != "CObjectSentrygun" {
+		t.Errorf("EntityNetClass() = %q, want CObjectSentrygun", got)
+	}
+}
+
+func TestEntityNatives_GetEntPropArraySizeCountsTheElementsSet(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+public void OnPluginStart()
+{
+	int ent = CreateEntityByName("prop_dynamic");
+	SetEntProp(ent, Prop_Send, "m_iAmmo", 5, _, 3);
+	SetEntProp(ent, Prop_Send, "m_iHealth", 5);
+	PrintToServer("%d %d %d", GetEntPropArraySize(ent, Prop_Send, "m_iAmmo"), GetEntPropArraySize(ent, Prop_Send, "m_iHealth"),
+		GetEntPropArraySize(ent, Prop_Send, "m_missing"));
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"4 1 0"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestEntityNatives_DropWeaponTakesItOffItsOwner(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+#include <sdkhooks>
+public void Drop(int client, int weapon)
+{
+	SDKHooks_DropWeapon(client, weapon);
+	PrintToServer("%d %d", GetPlayerWeaponSlot(client, 1), GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity"));
+	SDKHooks_DropWeapon(client, weapon);
+}
+public int Give(int client)
+{
+	int weapon = CreateEntityByName("tf_weapon_shotgun");
+	SetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex", 9);
+	EquipPlayerWeapon(client, weapon);
+	return weapon;
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	s.DefineItem(9, 1)
+	client, _ := s.ConnectClient("Alice", ClientHuman, 0)
+	weapon, err := s.plugin.InvokeName("Give", int32(client))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = s.plugin.InvokeName("Drop", int32(client), weapon)
+
+	if err == nil || !strings.Contains(err.Error(), "is not owned by client") {
+		t.Errorf("Drop() twice = %v, want the not owned error", err)
+	}
+	if got, want := s.Output(), []string{"-1 -1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestEntityNatives_EntityFlagsAreTheFlagsProperty(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+public void OnPluginStart()
+{
+	int ent = CreateEntityByName("prop_dynamic");
+	SetEntityFlags(ent, FL_ONGROUND | FL_DUCKING);
+	PrintToServer("%d %d", GetEntityFlags(ent) == FL_ONGROUND | FL_DUCKING, GetEntProp(ent, Prop_Data, "m_fFlags") == FL_ONGROUND | FL_DUCKING);
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1 1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}

@@ -630,3 +630,28 @@ func TestServer_GameDataAddressesAreDistinctPerEntryKind(t *testing.T) {
 		t.Errorf("GameDataAddress() = %#x and GameDataSignature() = %#x, want two stable, distinct addresses", address, signature)
 	}
 }
+
+func TestServer_ClientConVarReadsBackWhatSetClientConVarSet(t *testing.T) {
+	s := loadServer(t, ``)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, err := s.ConnectClient("Alice", ClientHuman, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = s.SetClientConVar(client, "cl_language", "german"); err != nil {
+		t.Fatal(err)
+	}
+
+	if value, ok := s.ClientConVar(client, "cl_language"); !ok || value != "german" {
+		t.Errorf("ClientConVar() = %q, %t; want german", value, ok)
+	}
+	if _, ok := s.ClientConVar(client, "missing"); ok {
+		t.Error("ClientConVar(missing) = ok, want not found")
+	}
+	if err = s.SetClientConVar(5, "cl_language", "german"); !errors.Is(err, ErrNoClient) {
+		t.Errorf("SetClientConVar(empty slot) = %v, want ErrNoClient", err)
+	}
+}

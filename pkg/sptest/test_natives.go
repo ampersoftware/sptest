@@ -52,6 +52,9 @@ func (n *testNatives) bindings() map[string]vm.NativeFunc {
 		"SPTest_ExpectNoErrors":          n.expectNoErrors,
 		"SPTest_ConnectClient":           n.connectClient,
 		"SPTest_DisconnectClient":        n.disconnectClient,
+		"SPTest_SetClientConVar":         n.setClientConVar,
+		"SPTest_SetClientIP":             n.setClientIP,
+		"SPTest_SetEntityNetClass":       n.setEntityNetClass,
 		"SPTest_RunCommand":              n.runCommand,
 		"SPTest_DamageEntity":            n.damageEntity,
 		"SPTest_CallDetour":              n.callDetour,
@@ -291,6 +294,24 @@ func (n *testNatives) connectClient(c vm.Call) int32 {
 // SPTest_DisconnectClient(int client)
 func (n *testNatives) disconnectClient(c vm.Call) int32 {
 	n.check(c, n.server.DisconnectClient(c.Int(1)))
+	return 0
+}
+
+// SPTest_SetClientConVar(int client, const char[] name, const char[] value)
+func (n *testNatives) setClientConVar(c vm.Call) int32 {
+	n.check(c, n.server.SetClientConVar(c.Int(1), c.String(2), c.String(3)))
+	return 0
+}
+
+// SPTest_SetClientIP(int client, const char[] ip)
+func (n *testNatives) setClientIP(c vm.Call) int32 {
+	n.check(c, n.server.SetClientIP(c.Int(1), c.String(2)))
+	return 0
+}
+
+// SPTest_SetEntityNetClass(int entity, const char[] netClass)
+func (n *testNatives) setEntityNetClass(c vm.Call) int32 {
+	n.check(c, n.server.SetEntityNetClass(c.Int(1), c.String(2)))
 	return 0
 }
 

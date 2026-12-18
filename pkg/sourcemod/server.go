@@ -49,6 +49,11 @@ const (
 	replyToConsole int32 = 0
 	replyToChat    int32 = 1
 
+	// publicChatTrigger and silentChatTrigger start a chat message that runs
+	// a command; the silent one hides the message.
+	publicChatTrigger = "!"
+	silentChatTrigger = "/"
+
 	// HookMode values.
 	hookModePre  int32 = 0
 	hookModePost int32 = 1
@@ -78,6 +83,7 @@ func newServer() *server {
 		detours:        map[string]*dynamicHook{},
 		dynamicNatives: map[string]vm.FuncID{},
 		maxClients:     DefaultMaxClients,
+		precached:      map[string]map[string]int32{},
 		mapName:        "unknown",
 		pluginFile:     "plugin.smx",
 		clock:          defaultClock,
@@ -108,8 +114,10 @@ type server struct {
 
 	clients        map[int]*client // connected clients by slot
 	nextUserID     int32
+	nextSerial     int32         // connections so far, which make up client serials
 	command        []string      // arguments of the command running, [0] being its name
 	replySource    int32         // where ReplyToCommand sends replies to a client
+	chatTrigger    bool          // a chat message that runs a command is being handled
 	queued         []string      // ServerCommand lines waiting for the next frame
 	frameActions   []frameAction // RequestFrame callbacks waiting for the next frame
 	items          map[int32]*itemDefinition
@@ -118,6 +126,9 @@ type server struct {
 	detours        map[string]*dynamicHook // DynamicDetours by gamedata function, the latest created
 	dynamicNatives map[string]vm.FuncID    // natives the plugin created, by name
 	calls          []string
+	queries        []*conVarQuery              // QueryClientConVar queries waiting for the next frame
+	precached      map[string]map[string]int32 // precache table indexes by table, then name; a new map clears them
+	nextCookie     int32
 
 	gameRoot    string // directory standing in for addons/sourcemod
 	maxClients  int
@@ -153,6 +164,7 @@ func (s *server) natives() map[string]vm.NativeFunc {
 		newVectorNatives(s).bindings(),
 		newClientNatives(s).bindings(),
 		newEntityNatives(s).bindings(),
+		newEntityDataNatives(s).bindings(),
 		newConVarNatives(s).bindings(),
 		newTimerNatives(s).bindings(),
 		newEventNatives(s).bindings(),
@@ -171,6 +183,7 @@ func (s *server) natives() map[string]vm.NativeFunc {
 		newDynamicNatives(s).bindings(),
 		newTimeNatives(s).bindings(),
 		newCommandLineNatives(s).bindings(),
+		newHalfLifeNatives(s).bindings(),
 		newPluginNatives(s).bindings(),
 	} {
 		maps.Copy(natives, group)
@@ -241,6 +254,7 @@ func (s *server) StartMap(name string) error {
 		}
 		s.mapName = name
 		s.mapRunning, s.mapStarted = true, s.gameTime
+		s.precached = map[string]map[string]int32{}
 		s.timers = slices.DeleteFunc(s.timers, func(t *timer) bool {
 			if t.flags&timerFlagNoMapChange == 0 {
 				return false
@@ -306,7 +320,7 @@ func (s *server) Advance(seconds float32) error {
 func (s *server) GameTime() float32 { return s.gameTime }
 
 // runFrame advances one frame: queued server commands run, then RequestFrame
-// callbacks, then due timers, then OnGameFrame; kicked clients disconnect and removed entities are
+// callbacks, then due timers, then clients answer convar queries, then OnGameFrame; kicked clients disconnect and removed entities are
 // deleted at the end.
 func (s *server) runFrame() {
 	s.gameTime += TickInterval
@@ -320,6 +334,13 @@ func (s *server) runFrame() {
 	for _, t := range slices.Clone(s.timers) {
 		if !t.killed && t.next <= s.gameTime {
 			s.fireTimer(t)
+		}
+	}
+	queries := s.queries
+	s.queries = nil
+	for _, query := range queries {
+		if cl := s.clients[query.client]; cl != nil {
+			query.answer(s, cl)
 		}
 	}
 	s.forward("OnGameFrame")
@@ -463,8 +484,9 @@ func (s *server) connectClient(name string, kind ClientKind, accountID int32) (i
 	} else if accountID == 0 {
 		accountID = 100000 + s.nextUserID
 	}
-	cl := newClient(index, s.nextUserID, name, kind, accountID)
+	cl := newClient(index, s.nextUserID, name, kind, accountID, s.nextSerial<<8|int32(index), s.gameTime)
 	s.nextUserID++
+	s.nextSerial++
 
 	rejectMessage := make([]int32, rejectMessageCells)
 	if s.forwardOr("OnClientConnect", 1, int32(index), rejectMessage, int32(rejectMessageCells*4)) == 0 && kind == ClientHuman {
@@ -519,12 +541,53 @@ func (s *server) DisconnectClient(client int) error {
 // disconnectClient runs the disconnect forwards, then frees the slot and
 // deletes the player entity.
 func (s *server) disconnectClient(client int) {
+	s.queries = slices.DeleteFunc(s.queries, func(query *conVarQuery) bool {
+		if query.client != client {
+			return false
+		}
+		query.cancel(s)
+		return true
+	})
 	s.forward("OnClientDisconnect", int32(client))
 	delete(s.clients, client)
 	if s.entities.get(client) != nil {
 		s.deleteEntity(client)
 	}
 	s.forward("OnClientDisconnect_Post", int32(client))
+}
+
+func (s *server) SetClientConVar(client int, name, value string) error {
+	cl := s.clients[client]
+	if cl == nil {
+		return fmt.Errorf("%w: %d", ErrNoClient, client)
+	}
+	cl.conVars[name] = value
+	return nil
+}
+
+func (s *server) ClientConVar(client int, name string) (string, bool) {
+	cl := s.clients[client]
+	if cl == nil {
+		return "", false
+	}
+	value, ok := cl.conVars[name]
+	return value, ok
+}
+
+func (s *server) SetClientIP(client int, ip string) error {
+	cl := s.clients[client]
+	if cl == nil {
+		return fmt.Errorf("%w: %d", ErrNoClient, client)
+	}
+	cl.ip = ip
+	return nil
+}
+
+func (s *server) ClientIP(client int) string {
+	if cl := s.clients[client]; cl != nil {
+		return cl.ip
+	}
+	return ""
 }
 
 func (s *server) IsClientInGame(client int) bool {
@@ -580,12 +643,18 @@ func (s *server) RunCommand(client int, line string) error {
 // registered. Plugin_Handled or higher from any of them stops the rest.
 // Admin commands are refused to clients, who have no admin flags.
 func (s *server) runCommand(client int, line string) {
+	s.runCommandFrom(client, line, replyToConsole)
+}
+
+// runCommandFrom runs a command line as client, replying to source. A
+// client's say and say_team run the chat flow after the listeners.
+func (s *server) runCommandFrom(client int, line string, source int32) {
 	args := s.splitCommand(line)
 	if len(args) == 0 {
 		return
 	}
 	previous, previousSource := s.command, s.replySource
-	s.command, s.replySource = args, replyToConsole
+	s.command, s.replySource = args, source
 	defer func() { s.command, s.replySource = previous, previousSource }()
 
 	name := strings.ToLower(args[0])
@@ -598,6 +667,9 @@ func (s *server) runCommand(client int, line string) {
 			return
 		}
 	}
+	if client != 0 && (name == "say" || name == "say_team") {
+		s.say(client, args)
+	}
 	cmd, ok := s.commands[name]
 	switch {
 	case !ok && client == 0 && len(s.listeners[name]) == 0:
@@ -608,6 +680,47 @@ func (s *server) runCommand(client int, line string) {
 	default:
 		s.call(cmd.callback, int32(client), argc)
 	}
+}
+
+// say handles a chat message the way SourceMod does: OnClientSayCommand,
+// which can block it, then a message starting with a chat trigger runs the
+// command it names (sm_ added if needed) with replies going to chat, and a
+// silent trigger hides the message, so OnClientSayCommand_Post does not run.
+func (s *server) say(client int, args []string) {
+	message := strings.Join(args[1:], " ")
+	trigger, silent := s.chatCommand(message)
+	s.chatTrigger = trigger != ""
+	defer func() { s.chatTrigger = false }()
+	if s.forward("OnClientSayCommand", int32(client), args[0], message) >= pluginHandled {
+		return
+	}
+	if trigger != "" {
+		s.runCommandFrom(client, trigger, replyToChat)
+	}
+	if silent && trigger != "" {
+		return
+	}
+	s.chatTrigger = false
+	s.forward("OnClientSayCommand_Post", int32(client), args[0], message)
+}
+
+// chatCommand returns the command line a chat message runs, "" when it does
+// not start with a trigger and a command the plugin registered, and whether
+// the trigger is the silent one.
+func (s *server) chatCommand(message string) (string, bool) {
+	silent := strings.HasPrefix(message, silentChatTrigger)
+	if !silent && !strings.HasPrefix(message, publicChatTrigger) {
+		return "", false
+	}
+	word, rest, _ := strings.Cut(message[1:], " ")
+	name := strings.ToLower(word)
+	if _, ok := s.commands[name]; !ok {
+		name = "sm_" + name
+		if _, ok = s.commands[name]; !ok || word == "" {
+			return "", silent
+		}
+	}
+	return strings.TrimSpace(name + " " + rest), silent
 }
 
 // splitCommand splits a command line into arguments the way the engine
@@ -741,6 +854,22 @@ func (s *server) closeHandle(handle int32) {
 		return // convars and plugins live as long as the server
 	}
 	s.handles.free(handle)
+}
+
+func (s *server) SetEntityNetClass(index int, netClass string) error {
+	ent := s.entities.get(index)
+	if ent == nil {
+		return fmt.Errorf("%w: %d", ErrNoEntity, index)
+	}
+	ent.netClass = netClass
+	return nil
+}
+
+func (s *server) EntityNetClass(index int) string {
+	if ent := s.entities.get(index); ent != nil {
+		return ent.netClass
+	}
+	return ""
 }
 
 func (s *server) EntityInputs(index int) []EntityInput {

@@ -3,6 +3,13 @@ package sourcemod
 import "strconv"
 
 const (
+	// clientPort is the port a human client connects from.
+	clientPort = 27005
+	// hudChannels is the number of HUD text channels a client has (MAX_HUD_CHANNELS).
+	hudChannels = 6
+)
+
+const (
 	// steamID64Base is the SteamID64 of account 0 in the public universe.
 	steamID64Base = 76561197960265728
 
@@ -13,8 +20,13 @@ const (
 	authIDSteamID64 int32 = 3
 )
 
-func newClient(index int, userID int32, name string, kind ClientKind, accountID int32) *client {
-	return &client{index: index, userID: userID, name: name, kind: kind, accountID: accountID, weapons: map[int]int{}}
+func newClient(index int, userID int32, name string, kind ClientKind, accountID int32, serial int32, connectedAt float32) *client {
+	ip := "127.0.0.1"
+	if kind == ClientHuman {
+		ip = "192.0.2." + strconv.Itoa(index) + ":" + strconv.Itoa(clientPort)
+	}
+	return &client{index: index, userID: userID, name: name, kind: kind, accountID: accountID, weapons: map[int]int{},
+		conVars: map[string]string{}, ip: ip, serial: serial, connectedAt: connectedAt}
 }
 
 // client is a player slot holding a connected client. Its team, class and
@@ -27,8 +39,20 @@ type client struct {
 	kind      ClientKind
 	accountID int32 // Steam account ID, 0 for fake clients
 	inGame    bool
-	kicking   bool        // KickClient was called; disconnects at the end of the frame
-	weapons   map[int]int // weapon slot → weapon entity
+	kicking   bool              // KickClient was called; disconnects at the end of the frame
+	weapons   map[int]int       // weapon slot → weapon entity
+	conVars   map[string]string // the client's own convars, which QueryClientConVar and GetClientInfo read
+	// ip is the address the client connects from: "192.0.2.<index>:27005"
+	// (a documentation range) for a human unless SetClientIP changes it,
+	// "127.0.0.1" for a fake client, as SourceMod gives bots.
+	ip          string
+	serial      int32   // GetClientSerial's value: the index in the low 8 bits, a connection count above
+	connectedAt float32 // game time the client connected at
+	// hudUsed is when each HUD channel last drew text, counted in HUD
+	// messages, and hudOwner the synchronizer that drew it, nil for
+	// ShowHudText.
+	hudUsed  [hudChannels]int64
+	hudOwner [hudChannels]*hudSynchronizer
 }
 
 // fake reports whether the client is a bot, SourceTV or Replay.

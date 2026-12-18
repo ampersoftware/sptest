@@ -47,6 +47,8 @@ enum ClientKind { ClientKind_Human, ClientKind_Bot, ClientKind_SourceTV, ClientK
 | --- | --- |
 | `int SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)` | Connects to the lowest free slot (MaxClients is 33): `OnClientConnect`, `OnClientConnected`, `OnClientPutInServer`, `OnClientAuthorized`, `OnClientPostAdminCheck`. Joins with no team, no class, dead. Humans with `accountId` 0 get one derived from their userid; fake clients have none. Fails if `OnClientConnect` rejects. |
 | `void SPTest_DisconnectClient(int client)` | Runs `OnClientDisconnect` and `OnClientDisconnect_Post`. |
+| `void SPTest_SetClientConVar(int client, const char[] name, const char[] value)` | Sets a convar on the client's own game (`cl_language`, `rate`, …). `QueryClientConVar` answers with it on the next frame (`ConVarQuery_NotFound` for one never set), `GetClientInfo` reads it, `GetClientDataRate` reads `rate`. |
+| `void SPTest_SetClientIP(int client, const char[] ip)` | Sets the `"a.b.c.d:port"` address `GetClientIP` reads. Humans default to `192.0.2.<index>:27005`, fake clients to `127.0.0.1`. |
 | `void SPTest_RunCommand(int client, const char[] command, any ...)` | Runs a console command line as `client` (0 = server console): `OnClientCommand`, command listeners, then the registered command. Replies end up in the output. |
 
 ## The game
@@ -56,6 +58,7 @@ enum ClientKind { ClientKind_Human, ClientKind_Bot, ClientKind_SourceTV, ClientK
 | `float SPTest_DamageEntity(int victim, int attacker, float damage, int damageType = 0)` | Runs the victim's `SDKHook_OnTakeDamage` hooks (which may change/block it) and post hooks. Returns damage dealt, `0.0` if blocked. |
 | `int SPTest_CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...)` | Runs the plugin's DHooks detour callbacks for gamedata function `name` as if the game called it. `thisPtr` is an entity index or address, as gamedata says; then the arguments (`float[3]` for a vector, a string for a string, a value otherwise). Returns the pre callback's `MRESReturn` (0 without one); `returnValue` gets the return the callbacks set. Fails if the plugin hasn't detoured `name` or the argument count is wrong. |
 | `void SPTest_DefineItem(int itemDefIndex, int slot)` | Adds an item to the schema: `EquipPlayerWeapon` puts a weapon with that `m_iItemDefinitionIndex` in `slot`. |
+| `void SPTest_SetEntityNetClass(int entity, const char[] netClass)` | Sets the server class (`CObjectSentrygun`, …) `GetEntityNetClass` gives. Entities have none until set, and `GetEntityNetClass` returns false for them. |
 
 Game memory: each entity has a block at `GetEntityAddress(entity)` that reads zero until stored to. Set up what a detour
 or `LoadFromAddress` reads with `StoreToAddress(GetEntityAddress(e) + view_as<Address>(offset), value, NumberType_Int32)`.
@@ -103,6 +106,8 @@ Output lines (`SPTest_AssertOutputContains`):
 | `LogMessage` | `L text` |
 | `LogError` | `L [ERROR] text` |
 | `PrintToChat` / `PrintHintText` / `PrintCenterText` / `PrintToConsole`, `ReplyToCommand` to a client | `[chat #1] text`, `[hint #1] text`, `[center #1] text`, `[console #1] text` |
+| `ShowHudText` / `ShowSyncHudText` (`ClearSyncHud` draws an empty one) | `[hud #1] text` |
+| `LogToGame` | `L text` |
 
 Recorded calls (`SPTest_AssertCalled`, `SPTest_AssertNotCalled`, `SPTest_CountCalls`) are rendered as `Name(arg, arg)`: strings quoted,
 floats `%g`, others as numbers, e.g. `ChangeClientTeam(1, 2)`, `ClientCommand(1, "say hi")`, `TF2_RespawnPlayer(3)`,

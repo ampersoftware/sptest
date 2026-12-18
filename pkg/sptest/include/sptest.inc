@@ -120,7 +120,7 @@ native void SPTest_AssertConVar(const char[] name, const char[] value);
 /**
  * Fails the test unless a line the plugin printed or logged contains text.
  * Messages to clients are in the output too, as "[chat #1] text" (chat, hint,
- * center or console, then the client index).
+ * center, hud or console, then the client index).
  */
 native void SPTest_AssertOutputContains(const char[] text);
 
@@ -183,6 +183,20 @@ native int SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_
 native void SPTest_DisconnectClient(int client);
 
 /**
+ * Sets a convar on the client's own game, such as cl_language or rate.
+ * QueryClientConVar answers with it on the next frame, GetClientInfo reads
+ * it and GetClientDataRate reads "rate". A convar never set is not found.
+ */
+native void SPTest_SetClientConVar(int client, const char[] name, const char[] value);
+
+/**
+ * Sets the address the client connects from, "a.b.c.d:port", which
+ * GetClientIP reads. Humans connect from "192.0.2.<index>:27005" and fake
+ * clients from "127.0.0.1" until it is set.
+ */
+native void SPTest_SetClientIP(int client, const char[] ip);
+
+/**
  * Runs a console command as client (0 for the server console), formatted like
  * Format: OnClientCommand, then the command's listeners, then the command the
  * plugin registered. Replies to the console end up in the output.
@@ -198,6 +212,13 @@ native void SPTest_RunCommand(int client, const char[] command, any ...);
  * @return              Damage dealt after the hooks, 0.0 if a hook blocked it.
  */
 native float SPTest_DamageEntity(int victim, int attacker, float damage, int damageType = 0);
+
+/**
+ * Sets an entity's server class, such as CObjectSentrygun, which
+ * GetEntityNetClass gives. Entities have none until it is set, and
+ * GetEntityNetClass fails for them.
+ */
+native void SPTest_SetEntityNetClass(int entity, const char[] netClass);
 
 /**
  * Runs the plugin's callbacks on its DHooks detour of a gamedata function, as

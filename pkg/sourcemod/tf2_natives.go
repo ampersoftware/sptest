@@ -45,10 +45,11 @@ func (n *tf2Natives) respawnPlayer(c vm.Call) int32 {
 // TF2_RemoveWearable(int client, int wearable) removes the wearable entity.
 func (n *tf2Natives) removeWearable(c vm.Call) int32 {
 	cl := n.player(c)
-	if n.s.entities.get(c.Int(2)) == nil {
+	wearable := n.s.entities.resolve(c.Arg(2))
+	if wearable == nil {
 		c.Throw("entity %d is invalid", c.Int(2))
 	}
-	n.s.entities.markForRemoval(c.Int(2))
-	n.s.record("TF2_RemoveWearable", cl.index, c.Int(2))
+	n.s.entities.markForRemoval(wearable.index)
+	n.s.record("TF2_RemoveWearable", cl.index, wearable.index)
 	return 0
 }

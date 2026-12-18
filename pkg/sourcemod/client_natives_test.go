@@ -207,3 +207,194 @@ public void OnClientPutInServer(int client) { EquipPlayerWeapon(client, CreateEn
 		t.Errorf("ConnectClient() = %v, want an error pointing at DefineItem", err)
 	}
 }
+
+func TestClientNatives_SerialsStopNamingAClientThatLeft(t *testing.T) {
+	s := loadServer(t, `
+int g_Serial;
+public void Remember(int client) { g_Serial = GetClientSerial(client); }
+public void Recall() { PrintToServer("%d serial %d", GetClientFromSerial(g_Serial), GetClientSerial(1)); }
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, _ := s.ConnectClient("Alice", ClientHuman, 0)
+	if _, err := s.plugin.InvokeName("Remember", int32(client)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Recall"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DisconnectClient(client); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Recall"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConnectClient("Bob", ClientHuman, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Recall"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"1 serial 1", "0 serial -1", "0 serial 257"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestClientNatives_AddressesInfoAndAuthStrings(t *testing.T) {
+	s := loadServer(t, `
+public void Describe(int client)
+{
+	char ip[32], port[32], info[32], auth[32];
+	GetClientIP(client, ip, sizeof(ip));
+	GetClientIP(client, port, sizeof(port), false);
+	GetClientAuthString(client, auth, sizeof(auth));
+	bool found = GetClientInfo(client, "cl_language", info, sizeof(info));
+	PrintToServer("%s %s %s %d %s", ip, port, auth, found, info);
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	human, _ := s.ConnectClient("Alice", ClientHuman, 42)
+	bot, _ := s.ConnectClient("Bot", ClientBot, 0)
+	if err := s.SetClientConVar(human, "cl_language", "german"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, client := range []int{human, bot} {
+		if _, err := s.plugin.InvokeName("Describe", int32(client)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetClientIP(human, "10.0.0.1:1234"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Describe", int32(human)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"192.0.2.1 192.0.2.1:27005 STEAM_1:0:21 1 german",
+		"127.0.0.1 127.0.0.1 BOT 0 ",
+		"10.0.0.1 10.0.0.1:1234 STEAM_1:0:21 1 german",
+	}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got := s.ClientIP(human); got != "10.0.0.1:1234" {
+		t.Errorf("ClientIP() = %q, want 10.0.0.1:1234", got)
+	}
+}
+
+func TestClientNatives_FakeClientsAreCreatedOnAMapAndTakeConVars(t *testing.T) {
+	s := loadServer(t, `
+public void Create()
+{
+	int bot = CreateFakeClient("Robot");
+	SetFakeClientConVar(bot, "name", "Robot");
+	char name[32], value[8];
+	GetClientName(bot, name, sizeof(name));
+	GetClientInfo(bot, "name", value, sizeof(value));
+	PrintToServer("%d %s %d %s", bot, name, IsFakeClient(bot), value);
+}
+public void SetHuman(int client) { SetFakeClientConVar(client, "name", "x"); }
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.plugin.InvokeName("Create"); err == nil || !strings.Contains(err.Error(), "no map is active") {
+		t.Errorf("Create() without a map = %v, want the no map error", err)
+	}
+	if err := s.StartMap("ctf_2fort"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Create"); err != nil {
+		t.Fatal(err)
+	}
+	human, _ := s.ConnectClient("Alice", ClientHuman, 0)
+	if _, err := s.plugin.InvokeName("SetHuman", int32(human)); err == nil || !strings.Contains(err.Error(), "is not a fake client") {
+		t.Errorf("SetFakeClientConVar(human) = %v, want the not a fake client error", err)
+	}
+
+	if got, want := s.Output(), []string{"1 Robot 1 Robot"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestClientNatives_PlayerInfoReadsThePlayerEntitysProperties(t *testing.T) {
+	s := loadServer(t, `
+#include <sdktools>
+public void Describe(int client)
+{
+	int weapon = CreateEntityByName("tf_weapon_shotgun");
+	SetEntProp(client, Prop_Send, "m_iHealth", 125);
+	SetEntProp(client, Prop_Send, "m_ArmorValue", 5);
+	SetEntProp(client, Prop_Data, "m_iFrags", 3);
+	SetEntProp(client, Prop_Data, "m_iDeaths", 2);
+	SetEntPropString(client, Prop_Data, "m_ModelName", "models/player/heavy.mdl");
+	SetEntPropEnt(client, Prop_Send, "m_hActiveWeapon", weapon);
+	SetEntPropVector(client, Prop_Send, "m_vecOrigin", view_as<float>({1.0, 2.0, 3.0}));
+	SetEntPropVector(client, Prop_Send, "m_vecMaxs", view_as<float>({24.0, 24.0, 82.0}));
+	SetEntProp(client, Prop_Send, "m_iObserverMode", 4);
+	char model[64], classname[32];
+	float origin[3], maxs[3];
+	GetClientModel(client, model, sizeof(model));
+	GetClientWeapon(client, classname, sizeof(classname));
+	GetClientAbsOrigin(client, origin);
+	GetClientMaxs(client, maxs);
+	PrintToServer("%d %d %d %d %s %s", GetClientHealth(client), GetClientArmor(client), GetClientFrags(client),
+		GetClientDeaths(client), model, classname);
+	PrintToServer("%.0f %.0f %.0f %.0f %d", origin[0], origin[1], origin[2], maxs[2], IsClientObserver(client));
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, _ := s.ConnectClient("Alice", ClientHuman, 0)
+
+	if _, err := s.plugin.InvokeName("Describe", int32(client)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"125 5 3 2 models/player/heavy.mdl tf_weapon_shotgun", "1 2 3 82 1"}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestClientNatives_NetworkStatisticsAreForHumansOnly(t *testing.T) {
+	s := loadServer(t, `
+public void Describe(int client)
+{
+	PrintToServer("%.2f %d %d %.1f %.1f", GetClientTime(client), GetClientDataRate(client), IsClientTimingOut(client),
+		GetClientLatency(client, NetFlow_Both), GetClientAvgLoss(client, NetFlow_Outgoing));
+	PrintToServer("%d %d", GetMaxClients(), GetMaxHumanPlayers());
+}
+`, WithMaxClients(24))
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	human, _ := s.ConnectClient("Alice", ClientHuman, 0)
+	bot, _ := s.ConnectClient("Bot", ClientBot, 0)
+	if err := s.SetClientConVar(human, "rate", "80000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Advance(1.5); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.plugin.InvokeName("Describe", int32(human)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.plugin.InvokeName("Describe", int32(bot)); err == nil || !strings.Contains(err.Error(), "is a bot") {
+		t.Errorf("Describe(bot) = %v, want the bot error", err)
+	}
+
+	if got, want := s.Output(), []string{"1.50 80000 0 0.0 0.0", "24 24"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}

@@ -532,3 +532,44 @@ public void Test_BadAddressRaisesAnError()
 		t.Errorf("Run(Test_BadAddressRaisesAnError) = %v, want the fake's error", result.Err)
 	}
 }
+
+func TestTestNatives_SetClientStateAndEntityNetClasses(t *testing.T) {
+	path := writeSource(t, `
+#include <sptest>
+#include <sdktools>
+char g_Language[16];
+public void OnLanguage(QueryCookie cookie, int client, ConVarQueryResult result, const char[] name, const char[] value)
+{
+	strcopy(g_Language, sizeof(g_Language), value);
+}
+public void Test_ClientsAndEntities()
+{
+	int client = SPTest_ConnectClient("Alice");
+	SPTest_SetClientConVar(client, "cl_language", "german");
+	SPTest_SetClientIP(client, "10.0.0.1:1234");
+	QueryClientConVar(client, "cl_language", OnLanguage);
+	SPTest_Wait();
+	SPTest_AssertStrEquals("german", g_Language);
+	char ip[32], netClass[32];
+	GetClientIP(client, ip, sizeof(ip));
+	SPTest_AssertStrEquals("10.0.0.1", ip);
+
+	int sentry = SPTest_CreateEntity("obj_sentrygun");
+	SPTest_SetEntityNetClass(sentry, "CObjectSentrygun");
+	SPTest_Assert(GetEntityNetClass(sentry, netClass, sizeof(netClass)));
+	SPTest_AssertStrEquals("CObjectSentrygun", netClass);
+}
+public void Test_MissingClient() { SPTest_SetClientIP(5, "10.0.0.1"); }
+`, "")
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result := suite.Run("Test_ClientsAndEntities"); !result.Passed() {
+		t.Errorf("Run(Test_ClientsAndEntities) = %v, want a pass", result.Err)
+	}
+	if result := suite.Run("Test_MissingClient"); result.Passed() || !strings.Contains(result.Err.Error(), "5") {
+		t.Errorf("Run(Test_MissingClient) = %v, want a failure naming the client", result.Err)
+	}
+}

@@ -2,6 +2,7 @@ package sourcemod
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -241,6 +242,142 @@ public Action OnSay(int client, const char[] command, int argc) { PrintToServer(
 	}
 
 	if got, want := s.Output(), []string{`Unknown command "say"`}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCommandNatives_ChatTriggersRunCommandsAndSilentOnesHideTheMessage(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	RegConsoleCmd("sm_hello", Command_Hello);
+}
+public Action Command_Hello(int client, int args)
+{
+	char arg[16];
+	GetCmdArg(1, arg, sizeof(arg));
+	ReplyToCommand(client, "hello %s %d", arg, IsChatTrigger());
+	return Plugin_Handled;
+}
+public Action OnClientSayCommand(int client, const char[] command, const char[] sArgs)
+{
+	PrintToServer("say %s [%s] %d", command, sArgs, IsChatTrigger());
+	return StrEqual(sArgs, "blocked") ? Plugin_Handled : Plugin_Continue;
+}
+public void OnClientSayCommand_Post(int client, const char[] command, const char[] sArgs)
+{
+	PrintToServer("post [%s] %d", sArgs, IsChatTrigger());
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, _ := s.ConnectClient("Alice", ClientHuman, 0)
+
+	for _, line := range []string{`say "!hello world"`, `say_team /hello`, `say "hi there"`, `say blocked`, `say !unknown`} {
+		if err := s.RunCommand(client, line); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want := []string{
+		"say say [!hello world] 1", "[chat #1] hello world 1", "post [!hello world] 0",
+		"say say_team [/hello] 1", "[chat #1] hello  1",
+		"say say [hi there] 0", "post [hi there] 0",
+		"say say [blocked] 0",
+		"say say [!unknown] 0", "post [!unknown] 0",
+	}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCommandNatives_CommandFlagsAndIterators(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	RegConsoleCmd("sm_b", Command_Any, "Second.", FCVAR_CHEAT);
+	RegAdminCmd("sm_a", Command_Any, ADMFLAG_KICK, "First.");
+	CreateConVar("sm_c", "1", "A convar.", FCVAR_NOTIFY);
+	PrintToServer("flags %d %d %d", GetCommandFlags("sm_b") == FCVAR_CHEAT, GetCommandFlags("SM_C") == FCVAR_NOTIFY, GetCommandFlags("missing"));
+	bool set = SetCommandFlags("sm_a", FCVAR_PROTECTED);
+	PrintToServer("set %d %d %d", set, GetCommandFlags("sm_a") == FCVAR_PROTECTED, SetCommandFlags("missing", 0));
+
+	char name[32], description[32];
+	int flags, adminFlags;
+	Handle iter = GetCommandIterator();
+	while (ReadCommandIterator(iter, name, sizeof(name), adminFlags, description, sizeof(description)))
+		PrintToServer("read %s %d %s", name, adminFlags == ADMFLAG_KICK, description);
+	delete iter;
+
+	CommandIterator it = new CommandIterator();
+	while (it.Next())
+	{
+		it.GetName(name, sizeof(name));
+		it.GetDescription(description, sizeof(description));
+		PrintToServer("it %s %s %d %d %d", name, description, it.AdminFlags == ADMFLAG_KICK, it.ConVarFlags == FCVAR_CHEAT, it.Plugin == GetMyHandle());
+	}
+
+	bool isCommand;
+	Handle search = FindFirstConCommand(name, sizeof(name), isCommand, flags, description, sizeof(description));
+	do
+	{
+		if (StrContains(name, "sm_") == 0)
+			PrintToServer("find %s %d %s", name, isCommand, description);
+	}
+	while (FindNextConCommand(search, name, sizeof(name), isCommand, flags, description, sizeof(description)));
+	delete search;
+	it.GetName(name, sizeof(name));
+}
+public Action Command_Any(int client, int args) { return Plugin_Handled; }
+`)
+
+	err := s.Start()
+
+	if err == nil || !strings.Contains(err.Error(), "Invalid CommandIterator position") {
+		t.Errorf("Start() = %v, want the iterator position error", err)
+	}
+	want := []string{
+		"flags 1 1 -1",
+		"set 1 1 0",
+		"read sm_a 1 First.", "read sm_b 0 Second.",
+		"it sm_a First. 1 0 1", "it sm_b Second. 0 1 1",
+		"find sm_a 1 First.", "find sm_b 1 Second.", "find sm_c 0 A convar.",
+	}
+	if got := s.Output(); !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}
+
+func TestCommandNatives_ServerCommandExCapturesTheOutput(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart()
+{
+	RegServerCmd("sm_echo", Command_Echo);
+	ServerCommand("sm_echo queued");
+	char output[64], triggers[4];
+	ServerCommandEx(output, sizeof(output), "sm_echo %s; sm_echo %s", "one", "two");
+	PrintToServer("captured [%s]", output);
+	GetPublicChatTriggers(triggers, sizeof(triggers));
+	PrintToServer("%s", triggers);
+	GetSilentChatTriggers(triggers, sizeof(triggers));
+	PrintToServer("%s", triggers);
+}
+public Action Command_Echo(int args)
+{
+	char arg[16];
+	GetCmdArg(1, arg, sizeof(arg));
+	PrintToServer("echo %s", arg);
+	return Plugin_Handled;
+}
+`)
+
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"echo queued", "echo one", "echo two", "captured [echo one\necho two\n]", "!", "/"}
+	if got := s.Output(); !slices.Equal(got, want) {
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }

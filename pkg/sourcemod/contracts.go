@@ -71,7 +71,9 @@ type Server interface {
 	StartMap(name string) error
 	// MapName returns the current map's name.
 	MapName() string
-	// SetMapCycle sets the maps of the server's map cycle, which ReadMapList returns.
+	// SetMapCycle sets the maps of the server's map cycle, which ReadMapList
+	// returns. These maps and the one running are the maps the server has,
+	// which IsMapValid and FindMap find.
 	SetMapCycle(maps []string)
 	// MapCycle returns the maps of the server's map cycle.
 	MapCycle() []string
@@ -122,6 +124,11 @@ type Server interface {
 	// SetConVar sets an existing convar's value, running the plugin's change hooks.
 	SetConVar(name, value string) error
 
+	// SetEntityNetClass sets the server class of entity index, such as
+	// CTFPlayer, which GetEntityNetClass gives. Entities have none until set.
+	SetEntityNetClass(index int, netClass string) error
+	// EntityNetClass returns the server class of entity index, or "".
+	EntityNetClass(index int) string
 	// EntityInputs returns the inputs the plugin sent entity index with
 	// AcceptEntityInput, in order.
 	EntityInputs(index int) []EntityInput
@@ -148,6 +155,18 @@ type Server interface {
 	ClientUserID(client int) int
 	// ClientName returns the name of the client in slot client, or "".
 	ClientName(client int) string
+	// SetClientIP sets the address the client connects from, "a.b.c.d:port",
+	// which GetClientIP reads. Humans connect from "192.0.2.<index>:27005"
+	// and fake clients from "127.0.0.1" unless it is changed.
+	SetClientIP(client int, ip string) error
+	// ClientIP returns the address the client connects from, or "".
+	ClientIP(client int) string
+	// SetClientConVar sets a convar on the client's own game, which
+	// QueryClientConVar and GetClientInfo read.
+	SetClientConVar(client int, name, value string) error
+	// ClientConVar returns a convar the client's own game holds, as
+	// SetClientConVar or SetFakeClientConVar set it.
+	ClientConVar(client int, name string) (string, bool)
 
 	// RunCommand runs a console command line as client (0 for the server
 	// console): OnClientCommand, then command listeners, then the command the
@@ -201,7 +220,7 @@ type Server interface {
 
 	// Output returns every line the plugin printed to the server console or
 	// logged, and every message it sent a client, as "[chat #1] text" (chat,
-	// hint, center or console, then the client index).
+	// hint, center, hud or console, then the client index).
 	Output() []string
 	// Calls returns the calls the plugin made to natives whose effect lives
 	// outside the fake server (SDKCall, ClientCommand, TF2 and extension

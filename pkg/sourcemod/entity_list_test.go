@@ -66,3 +66,29 @@ func TestEntityList_ReturnsNilWhenFull(t *testing.T) {
 		t.Errorf("create() = %+v, want nil when full", got)
 	}
 }
+
+func TestEntityList_ReferencesStopResolvingOnceTheIndexIsReused(t *testing.T) {
+	loadServer(t, ``)
+	l := newEntityList(1)
+	first := l.create("prop_dynamic")
+	ref := l.reference(first)
+
+	if got := l.resolve(ref); got != first {
+		t.Fatalf("resolve(ref) = %v, want the entity", got)
+	}
+	if got := l.resolve(int32(first.index)); got != first {
+		t.Errorf("resolve(index) = %v, want the entity", got)
+	}
+	l.delete(first.index)
+	second := l.create("prop_dynamic")
+
+	if second.index != first.index || l.resolve(ref) != nil {
+		t.Errorf("resolve(old ref) after reuse of index %d = %v, want nil", second.index, l.resolve(ref))
+	}
+	if got := l.resolve(l.reference(second)); got != second {
+		t.Errorf("resolve(new ref) = %v, want the new entity", got)
+	}
+	if l.resolve(-1) != nil {
+		t.Error("resolve(-1) = an entity, want nil")
+	}
+}

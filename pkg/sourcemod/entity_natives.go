@@ -1,10 +1,10 @@
 package sourcemod
 
 import (
-	"fmt"
-	"hash/fnv"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ampersoftware/sptest/pkg/vm"
 )
@@ -40,7 +40,6 @@ func (n *entityNatives) bindings() map[string]vm.NativeFunc {
 		"SDKHookEx":             n.sdkHookEx,
 		"SDKUnhook":             n.sdkUnhook,
 		"SDKHooks_TakeDamage":   n.takeDamage,
-		"FindSendPropInfo":      n.findSendPropInfo,
 		"GetEntProp":            n.getEntProp,
 		"SetEntProp":            n.setEntProp,
 		"GetEntPropFloat":       n.getEntPropFloat,
@@ -51,16 +50,32 @@ func (n *entityNatives) bindings() map[string]vm.NativeFunc {
 		"SetEntPropString":      n.setEntPropString,
 		"GetEntPropVector":      n.getEntPropVector,
 		"SetEntPropVector":      n.setEntPropVector,
+		"GetEntPropArraySize":   n.getEntPropArraySize,
+		"EntIndexToEntRef":      n.entIndexToEntRef,
+		"EntRefToEntIndex":      n.entRefToEntIndex,
+		"MakeCompatEntRef":      n.makeCompatEntRef,
+		"GetEntityCount":        n.getEntityCount,
+		"GetMaxEntities":        n.getMaxEntities,
+		"IsEntNetworkable":      n.isValidEntity,
+		"GetEdictFlags":         n.getEdictFlags,
+		"SetEdictFlags":         n.setEdictFlags,
+		"ChangeEdictState":      n.changeEdictState,
+		"CreateEdict":           n.createEdict,
+		"RemoveEdict":           n.removeEdict,
+		"GetEntityNetClass":     n.getEntityNetClass,
+		"SDKHooks_DropWeapon":   n.dropWeapon,
+		"GetEntityFlags":        n.getEntityFlags,
+		"SetEntityFlags":        n.setEntityFlags,
 	}
 }
 
 // entity returns the live entity entity argument arg names, raising a script
 // error like SourceMod for an invalid one.
+// It takes an entity reference as well as an index.
 func (n *entityNatives) entity(c vm.Call, arg int) *entity {
-	index := c.Int(arg)
-	ent := n.s.entities.get(index)
+	ent := n.s.entities.resolve(c.Arg(arg))
 	if ent == nil {
-		c.Throw("entity %d is invalid", index)
+		c.Throw("entity %d is invalid", c.Int(arg))
 	}
 	return ent
 }
@@ -89,7 +104,7 @@ func (n *entityNatives) removeEntity(c vm.Call) int32 {
 
 // IsValidEntity(int entity)
 func (n *entityNatives) isValidEntity(c vm.Call) int32 {
-	return vm.Bool(n.s.entities.get(c.Int(1)) != nil)
+	return vm.Bool(n.s.entities.resolve(c.Arg(1)) != nil)
 }
 
 // DispatchSpawn(int entity)
@@ -147,7 +162,7 @@ func (n *entityNatives) findEntityByClassname(c vm.Call) int32 {
 
 // GetEntityClassname(int entity, char[] clsname, int maxlength)
 func (n *entityNatives) getEntityClassname(c vm.Call) int32 {
-	ent := n.s.entities.get(c.Int(1))
+	ent := n.s.entities.resolve(c.Arg(1))
 	if ent == nil {
 		return 0
 	}
@@ -160,14 +175,6 @@ func (n *entityNatives) sdkHook(c vm.Call) int32 {
 	ent := n.entity(c, 1)
 	ent.hooks = append(ent.hooks, newEntityHook(c.Arg(2), c.Func(3)))
 	return 0
-}
-
-// FindSendPropInfo(const char[] cls, const char[] prop, ...) returns a made-up
-// but stable positive offset, since the fake has no real class layouts.
-func (n *entityNatives) findSendPropInfo(c vm.Call) int32 {
-	hash := fnv.New32a()
-	_, _ = fmt.Fprintf(hash, "%s::%s", c.String(1), c.String(2))
-	return int32(hash.Sum32()%0x2000) + 0x100
 }
 
 // GetEntProp(int entity, PropType type, const char[] prop, int size=4, int element=0)
@@ -249,7 +256,7 @@ func (n *entityNatives) setEntPropVector(c vm.Call) int32 {
 
 // SDKHookEx(int entity, SDKHookType type, SDKHookCB callback) returns whether it hooked.
 func (n *entityNatives) sdkHookEx(c vm.Call) int32 {
-	ent := n.s.entities.get(c.Int(1))
+	ent := n.s.entities.resolve(c.Arg(1))
 	if ent == nil {
 		return 0
 	}
@@ -259,7 +266,7 @@ func (n *entityNatives) sdkHookEx(c vm.Call) int32 {
 
 // SDKUnhook(int entity, SDKHookType type, SDKHookCB callback)
 func (n *entityNatives) sdkUnhook(c vm.Call) int32 {
-	ent := n.s.entities.get(c.Int(1))
+	ent := n.s.entities.resolve(c.Arg(1))
 	if ent == nil {
 		return 0
 	}
@@ -286,5 +293,158 @@ func (n *entityNatives) takeDamage(c vm.Call) int32 {
 		return 0
 	}
 	n.s.takeDamage(victim.index, c.Arg(3), c.Arg(2), c.Float(4), damageType, weapon)
+	return 0
+}
+
+// GetEntPropArraySize(int entity, PropType type, const char[] prop): the fake
+// has no class layouts, so it counts the elements set so far, 0 for a
+// property never set.
+func (n *entityNatives) getEntPropArraySize(c vm.Call) int32 {
+	ent := n.entity(c, 1)
+	name := c.String(3)
+	size := 0
+	for key := range maps.Keys(ent.props) {
+		if key == name {
+			size = max(size, 1)
+		} else if element, ok := strings.CutPrefix(key, name+"["); ok {
+			if index, err := strconv.Atoi(strings.TrimSuffix(element, "]")); err == nil {
+				size = max(size, index+1)
+			}
+		}
+	}
+	return int32(size)
+}
+
+// EntIndexToEntRef(int entity) returns -1 for an index holding no entity.
+func (n *entityNatives) entIndexToEntRef(c vm.Call) int32 {
+	index := c.Int(1)
+	if index < 0 || index >= MaxEntities {
+		c.Throw("Invalid entity index %d", index)
+	}
+	ent := n.s.entities.get(index)
+	if ent == nil {
+		return -1
+	}
+	return n.s.entities.reference(ent)
+}
+
+// EntRefToEntIndex(int ref) returns -1 for an entity that is gone.
+func (n *entityNatives) entRefToEntIndex(c vm.Call) int32 {
+	if ent := n.s.entities.resolve(c.Arg(1)); ent != nil {
+		return int32(ent.index)
+	}
+	return -1
+}
+
+// MakeCompatEntRef(int ref) turns a reference into an index, as every fake
+// entity is an edict.
+func (n *entityNatives) makeCompatEntRef(c vm.Call) int32 {
+	ref := c.Arg(1)
+	if ref == -1 {
+		return -1
+	}
+	return ref &^ entityRefFlag & (1<<entityIndexBits - 1)
+}
+
+// GetEntityCount()
+func (n *entityNatives) getEntityCount(c vm.Call) int32 {
+	return int32(len(n.s.entities.entities))
+}
+
+// GetMaxEntities()
+func (n *entityNatives) getMaxEntities(c vm.Call) int32 {
+	return MaxEntities
+}
+
+// edict returns the edict argument 1 names, raising SourceMod's error otherwise.
+func (n *entityNatives) edict(c vm.Call) *entity {
+	ent := n.s.entities.get(c.Int(1))
+	if ent == nil {
+		c.Throw("Invalid edict (%d - %d)", c.Int(1), c.Arg(1))
+	}
+	return ent
+}
+
+// GetEdictFlags(int edict)
+func (n *entityNatives) getEdictFlags(c vm.Call) int32 {
+	return n.edict(c).edictFlags
+}
+
+// SetEdictFlags(int edict, int flags)
+func (n *entityNatives) setEdictFlags(c vm.Call) int32 {
+	n.edict(c).edictFlags = c.Arg(2)
+	return 1
+}
+
+// ChangeEdictState(int edict, int offset=0)
+func (n *entityNatives) changeEdictState(c vm.Call) int32 {
+	n.edict(c).edictFlags |= edictChanged
+	return 1
+}
+
+// CreateEdict() makes an edict with no entity behind it, so no
+// OnEntityCreated runs, and returns 0 when the table is full.
+func (n *entityNatives) createEdict(c vm.Call) int32 {
+	ent := n.s.entities.create("")
+	if ent == nil {
+		return 0
+	}
+	return int32(ent.index)
+}
+
+// RemoveEdict(int edict) frees the edict straight away.
+func (n *entityNatives) removeEdict(c vm.Call) int32 {
+	ent := n.s.entities.get(c.Int(1))
+	switch {
+	case ent == nil:
+		c.Throw("Edict %d (%d) is not a valid edict", c.Int(1), c.Arg(1))
+	case ent.index == 0:
+		c.Throw("Cannot remove worldspawn (edict 0)")
+	}
+	n.s.deleteEntity(ent.index)
+	return 1
+}
+
+// GetEntityNetClass(int edict, char[] clsname, int maxlength) gives the server
+// class SetEntityNetClass gave the entity, failing when it has none.
+func (n *entityNatives) getEntityNetClass(c vm.Call) int32 {
+	ent := n.s.entities.resolve(c.Arg(1))
+	if ent == nil {
+		c.Throw("Invalid entity (%d - %d)", c.Int(1)&(1<<entityIndexBits-1), c.Arg(1))
+	}
+	if ent.netClass == "" {
+		return 0
+	}
+	c.SetString(2, c.Arg(3), ent.netClass)
+	return 1
+}
+
+// SDKHooks_DropWeapon(int client, int weapon, const float vecTarget[3]=NULL_VECTOR,
+// const float vecVelocity[3]=NULL_VECTOR, bool bypassHooks=true) takes the
+// weapon off the client that owns it.
+func (n *entityNatives) dropWeapon(c vm.Call) int32 {
+	cl := newClientNatives(n.s).inGame(c, 1)
+	weapon := n.entity(c, 2)
+	if owner, _ := weapon.props["m_hOwnerEntity"].(int32); owner != int32(cl.index) {
+		c.Throw("Weapon %d is not owned by client %d", weapon.index, cl.index)
+	}
+	if slot := cl.slotOf(weapon.index); slot >= 0 {
+		delete(cl.weapons, slot)
+	}
+	weapon.props["m_hOwnerEntity"] = int32(-1)
+	n.s.record("SDKHooks_DropWeapon", cl.index, weapon.index)
+	return 0
+}
+
+// GetEntityFlags(int entity) reads m_fFlags; TF2's flags are SourceMod's, so
+// nothing is mapped.
+func (n *entityNatives) getEntityFlags(c vm.Call) int32 {
+	flags, _ := n.entity(c, 1).props[flagsProp].(int32)
+	return flags
+}
+
+// SetEntityFlags(int entity, int flags)
+func (n *entityNatives) setEntityFlags(c vm.Call) int32 {
+	n.entity(c, 1).props[flagsProp] = c.Arg(2)
 	return 0
 }

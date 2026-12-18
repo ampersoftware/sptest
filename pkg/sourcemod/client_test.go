@@ -5,7 +5,7 @@ import "testing"
 func TestClient_RendersAuthIDsForHumans(t *testing.T) {
 	loadServer(t, ``)
 
-	cl := newClient(1, 2, "Alice", ClientHuman, 8307981)
+	cl := newClient(1, 2, "Alice", ClientHuman, 8307981, 1, 0)
 
 	for authType, want := range map[int32]string{
 		authIDEngine:    "[U:1:8307981]",
@@ -22,7 +22,7 @@ func TestClient_RendersAuthIDsForHumans(t *testing.T) {
 func TestClient_FakeClientsOnlyHaveTheEngineAuthIDBOT(t *testing.T) {
 	loadServer(t, ``)
 
-	cl := newClient(1, 2, "Bot", ClientBot, 0)
+	cl := newClient(1, 2, "Bot", ClientBot, 0, 1, 0)
 
 	if got, ok := cl.authID(authIDEngine); !ok || got != "BOT" {
 		t.Errorf("authID(engine) = %q, %v, want BOT", got, ok)
@@ -38,7 +38,7 @@ func TestClient_FakeClientsOnlyHaveTheEngineAuthIDBOT(t *testing.T) {
 func TestClient_SlotOfFindsTheSlotAWeaponIsEquippedIn(t *testing.T) {
 	loadServer(t, ``)
 
-	cl := newClient(1, 2, "Alice", ClientHuman, 1)
+	cl := newClient(1, 2, "Alice", ClientHuman, 1, 1, 0)
 	cl.weapons[2] = 70
 
 	if got := cl.slotOf(70); got != 2 {

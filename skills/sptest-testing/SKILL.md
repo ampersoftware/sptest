@@ -43,7 +43,7 @@ Read the reference that matches the task before writing much code:
   `TF2_RespawnPlayer`, …) are **recorded as text** like `TF2_RespawnPlayer(3)` and checked with `SPTest_AssertCalled`.
 - Messages land in the **output**, checked with `SPTest_AssertOutputContains`: `PrintToServer` as-is, `LogMessage` as
   `L text`, `LogError` as `L [ERROR] text`, and messages to clients as `[chat #1] text` (`chat`, `hint`, `center`,
-  `console`, then the client index).
+  `hud`, `console`, then the client index).
 
 ## Workflow
 

@@ -533,6 +533,303 @@ public void Test_BadAddressRaisesAnError()
 	}
 }
 
+func TestTestNatives_TF2AttributesFakeStoresAttributesPerEntity(t *testing.T) {
+	path := writeSource(t, `
+#include <sdktools>
+#include <tf2attributes>
+#include <sptest>
+#include <sptest/tf2attributes>
+
+public void Test_AnAttributeSetByNameIsFoundByItsDefIndex()
+{
+	TF2AttribFake_DefineAttribute(2, "damage bonus");
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	SPTest_Assert(TF2Attrib_SetFromStringValue(weapon, "damage bonus", "1.25"));
+
+	Address attribute = TF2Attrib_GetByDefIndex(weapon, 2);
+	SPTest_Assert(attribute != Address_Null);
+	SPTest_AssertEquals(2, TF2Attrib_GetDefIndex(attribute));
+	SPTest_AssertFloatEquals(1.25, TF2Attrib_GetValue(attribute));
+	SPTest_Assert(TF2Attrib_GetByDefIndex(weapon, 3) == Address_Null);
+	SPTest_Assert(TF2Attrib_GetByName(weapon, "missing") == Address_Null);
+
+	TF2Attrib_SetDefIndex(attribute, 6);
+	SPTest_AssertEquals(6, TF2Attrib_GetDefIndex(TF2Attrib_GetByName(weapon, "damage bonus")));
+}
+
+public void Test_RemoveByDefIndexAndRemoveAllLeaveOtherEntitiesAlone()
+{
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	int other = SPTest_CreateEntity("tf_weapon_pistol");
+	TF2Attrib_SetByDefIndex(weapon, 1, 0.5);
+	TF2Attrib_SetByDefIndex(weapon, 2, 1.5);
+	TF2Attrib_SetByDefIndex(other, 1, 0.75);
+
+	SPTest_Assert(TF2Attrib_RemoveByDefIndex(weapon, 1));
+	SPTest_Assert(!TF2Attrib_RemoveByDefIndex(weapon, 1));
+	SPTest_Assert(TF2Attrib_GetByDefIndex(weapon, 1) == Address_Null);
+	SPTest_Assert(TF2Attrib_RemoveAll(weapon));
+	SPTest_Assert(TF2Attrib_GetByDefIndex(weapon, 2) == Address_Null);
+	SPTest_AssertFloatEquals(0.75, TF2Attrib_GetValue(TF2Attrib_GetByDefIndex(other, 1)));
+}
+
+public void Test_ListDefIndicesSkipsAttributesSetByAnUndefinedName()
+{
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	TF2Attrib_SetByDefIndex(weapon, 4, 1.0);
+	TF2Attrib_SetByName(weapon, "undefined", 1.0);
+	TF2Attrib_SetByDefIndex(weapon, 7, 1.0);
+
+	int indices[4];
+	SPTest_AssertEquals(2, TF2Attrib_ListDefIndices(weapon, indices, sizeof(indices)));
+	SPTest_AssertEquals(4, indices[0]);
+	SPTest_AssertEquals(7, indices[1]);
+	SPTest_AssertEquals(1, TF2Attrib_ListDefIndices(weapon, indices, 1));
+}
+
+public void Test_EveryNameIsValidUntilOneIsDefined()
+{
+	SPTest_Assert(TF2Attrib_IsValidAttributeName("anything"));
+	TF2AttribFake_DefineAttribute(2, "damage bonus");
+	SPTest_Assert(TF2Attrib_IsValidAttributeName("Damage Bonus"));
+	SPTest_Assert(!TF2Attrib_IsValidAttributeName("anything"));
+}
+
+public void Test_CustomPlayerAttributesAreSetOnTheClient()
+{
+	int client = SPTest_ConnectClient("Soldier");
+	TF2Attrib_AddCustomPlayerAttribute(client, "move speed bonus", 1.2, 5.0);
+	SPTest_AssertFloatEquals(1.2, TF2AttribFake_Get(client, "move speed bonus"));
+
+	TF2Attrib_RemoveCustomPlayerAttribute(client, "move speed bonus");
+	SPTest_Assert(!TF2AttribFake_Has(client, "move speed bonus"));
+	SPTest_AssertFloatEquals(-1.0, TF2AttribFake_Get(client, "move speed bonus", -1.0));
+}
+
+public void Test_TheLibraryIsReady()
+{
+	SPTest_Assert(LibraryExists("tf2attributes"));
+	SPTest_Assert(TF2Attrib_IsReady());
+	SPTest_Assert(TF2Attrib_ClearCache(SPTest_CreateEntity("tf_weapon_shotgun")));
+}
+
+public void Test_Error_InvalidEntity()
+{
+	TF2Attrib_SetByName(4000, "damage bonus", 1.0);
+}
+
+public void Test_Error_RemovedAttributeAddress()
+{
+	int weapon = SPTest_CreateEntity("tf_weapon_shotgun");
+	TF2Attrib_SetByDefIndex(weapon, 1, 1.0);
+	Address attribute = TF2Attrib_GetByDefIndex(weapon, 1);
+	TF2Attrib_RemoveAll(weapon);
+	TF2Attrib_GetValue(attribute);
+}
+`, `{"includes": ["https://raw.githubusercontent.com/FlaminSarge/tf2attributes/master/scripting/include/tf2attributes.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_InvalidEntity":           "invalid entity 4000",
+		"Test_Error_RemovedAttributeAddress": "invalid attribute address",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
+func TestTestNatives_TF2ItemsFakeKeepsItemsAndGivesThemAsEntities(t *testing.T) {
+	path := writeSource(t, `
+#include <sdktools>
+#include <tf2items>
+#include <sptest>
+#include <sptest/tf2items>
+
+public void Test_AnItemKeepsWhatIsSetOnIt()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_CLASSNAME);
+	TF2Items_SetFlags(item, OVERRIDE_ALL | PRESERVE_ATTRIBUTES);
+	TF2Items_SetClassname(item, "tf_weapon_rocketlauncher");
+	TF2Items_SetItemIndex(item, 18);
+	TF2Items_SetQuality(item, 11);
+	TF2Items_SetLevel(item, 42);
+	TF2Items_SetNumAttributes(item, 2);
+	TF2Items_SetAttribute(item, 1, 6, 0.5);
+
+	SPTest_AssertEquals(OVERRIDE_ALL | PRESERVE_ATTRIBUTES, TF2Items_GetFlags(item));
+	char classname[64];
+	SPTest_AssertEquals(24, TF2Items_GetClassname(item, classname, sizeof(classname)));
+	SPTest_AssertStrEquals("tf_weapon_rocketlauncher", classname);
+	SPTest_AssertEquals(18, TF2Items_GetItemIndex(item));
+	SPTest_AssertEquals(11, TF2Items_GetQuality(item));
+	SPTest_AssertEquals(42, TF2Items_GetLevel(item));
+	SPTest_AssertEquals(2, TF2Items_GetNumAttributes(item));
+	SPTest_AssertEquals(0, TF2Items_GetAttributeId(item, 0));
+	SPTest_AssertEquals(6, TF2Items_GetAttributeId(item, 1));
+	SPTest_AssertFloatEquals(0.5, TF2Items_GetAttributeValue(item, 1));
+	delete item;
+}
+
+public void Test_AGivenItemTakesItsLevelAndOnlyItsCountedAttributes()
+{
+	int client = SPTest_ConnectClient("Soldier");
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetClassname(item, "tf_weapon_rocketlauncher");
+	TF2Items_SetItemIndex(item, 18);
+	TF2Items_SetLevel(item, 42);
+	TF2Items_SetNumAttributes(item, 1);
+	TF2Items_SetAttribute(item, 0, 6, 0.5);
+	TF2Items_SetAttribute(item, 1, 2, 9.0);
+	int weapon = TF2Items_GiveNamedItem(client, item);
+	delete item;
+
+	SPTest_AssertEquals(18, GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex"));
+	SPTest_AssertEquals(42, GetEntProp(weapon, Prop_Send, "m_iEntityLevel"));
+	float value;
+	SPTest_Assert(TF2ItemsFake_GetAttribute(weapon, 6, value));
+	SPTest_AssertFloatEquals(0.5, value);
+	SPTest_Assert(!TF2ItemsFake_GetAttribute(weapon, 2, value));
+	SPTest_AssertEquals(-1, GetPlayerWeaponSlot(client, 0));
+	SPTest_Assert(LibraryExists("TF2Items"));
+}
+
+public void Test_Error_NullHandle()
+{
+	TF2Items_GetFlags(null);
+}
+
+public void Test_Error_AttributeSlotOutOfRange()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetAttribute(item, 16, 6, 0.5);
+}
+
+public void Test_Error_TooManyAttributes()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetNumAttributes(item, 17);
+}
+
+public void Test_Error_ClientNotInGame()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_SetClassname(item, "tf_weapon_rocketlauncher");
+	TF2Items_GiveNamedItem(5, item);
+}
+
+public void Test_Error_NoClassname()
+{
+	Handle item = TF2Items_CreateItem(OVERRIDE_ALL);
+	TF2Items_GiveNamedItem(SPTest_ConnectClient("Soldier"), item);
+}
+`, `{"includes": ["https://raw.githubusercontent.com/asherkin/TF2Items/master/pawn/tf2items.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_NullHandle":              "invalid item handle",
+		"Test_Error_AttributeSlotOutOfRange": "attribute slot 16 is out of range",
+		"Test_Error_TooManyAttributes":       "17 attributes is out of range",
+		"Test_Error_ClientNotInGame":         "client 5 is not in game",
+		"Test_Error_NoClassname":             "the item has no classname",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
+func TestTestNatives_TFEconDataFakeAnswersFromTheItemsTheTestDefines(t *testing.T) {
+	path := writeSource(t, `
+#include <tf_econ_data>
+#include <sptest>
+#include <sptest/tf_econ_data>
+
+public void Test_ADefinedItemIsInTheSchema()
+{
+	TF2EconFake_DefineItem(10, "tf_weapon_shotgun_soldier", 1, "TF_WEAPON_SHOTGUN_SOLDIER", 6, 1, 100);
+
+	SPTest_Assert(LibraryExists("tf_econ_data"));
+	SPTest_Assert(TF2Econ_IsValidItemDefinition(10));
+	SPTest_Assert(TF2Econ_IsValidDefinitionIndex(10));
+	char name[128];
+	SPTest_Assert(TF2Econ_GetItemName(10, name, sizeof(name)));
+	SPTest_AssertStrEquals("TF_WEAPON_SHOTGUN_SOLDIER", name);
+	SPTest_AssertEquals(6, TF2Econ_GetItemQuality(10));
+	int minLevel, maxLevel;
+	SPTest_Assert(TF2Econ_GetItemLevelRange(10, minLevel, maxLevel));
+	SPTest_AssertEquals(1, minLevel);
+	SPTest_AssertEquals(100, maxLevel);
+	SPTest_AssertEquals(1, TF2Econ_GetItemLoadoutSlot(10, TFClass_Soldier));
+	SPTest_AssertEquals(1, TF2Econ_GetItemSlot(10, TFClass_Soldier));
+	SPTest_AssertEquals(1, TF2Econ_GetItemDefaultLoadoutSlot(10));
+}
+
+public void Test_AnUndefinedItemIsNotInTheSchema()
+{
+	SPTest_Assert(!TF2Econ_IsValidItemDefinition(10));
+	SPTest_Assert(!TF2Econ_IsValidDefinitionIndex(10));
+	char name[16] = "unchanged";
+	SPTest_Assert(!TF2Econ_GetItemName(10, name, sizeof(name)));
+	SPTest_Assert(!TF2Econ_GetItemClassName(10, name, sizeof(name)));
+	SPTest_AssertStrEquals("unchanged", name);
+	SPTest_AssertEquals(0, TF2Econ_GetItemQuality(10));
+	int minLevel = -5, maxLevel = -5;
+	SPTest_Assert(!TF2Econ_GetItemLevelRange(10, minLevel, maxLevel));
+	SPTest_AssertEquals(-5, minLevel);
+	SPTest_AssertEquals(-1, TF2Econ_GetItemLoadoutSlot(10, TFClass_Soldier));
+	SPTest_AssertEquals(-1, TF2Econ_GetItemDefaultLoadoutSlot(10));
+}
+
+public void Test_TranslateWeaponEntForClassKnowsMultiClassWeapons()
+{
+	char classname[64] = "tf_weapon_shotgun";
+	SPTest_Assert(TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Pyro));
+	SPTest_AssertStrEquals("tf_weapon_shotgun_pyro", classname);
+
+	strcopy(classname, sizeof(classname), "saxxy");
+	SPTest_Assert(TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Spy));
+	SPTest_AssertStrEquals("tf_weapon_knife", classname);
+
+	strcopy(classname, sizeof(classname), "tf_weapon_shotgun");
+	SPTest_Assert(!TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Scout));
+	SPTest_AssertStrEquals("tf_weapon_shotgun", classname);
+
+	strcopy(classname, sizeof(classname), "tf_weapon_rocketlauncher");
+	SPTest_Assert(!TF2Econ_TranslateWeaponEntForClass(classname, sizeof(classname), TFClass_Soldier));
+	SPTest_AssertStrEquals("tf_weapon_rocketlauncher", classname);
+}
+`, `{"includes": ["https://raw.githubusercontent.com/nosoop/SM-TFEconData/master/scripting/include/tf_econ_data.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range suite.Tests() {
+		if result := suite.Run(name); !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
 func TestTestNatives_SetClientStateAndEntityNetClasses(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>

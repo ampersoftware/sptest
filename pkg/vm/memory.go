@@ -69,6 +69,19 @@ func (m *memory) store(address, value int32) {
 	binary.LittleEndian.PutUint32(m.bytes[address:], uint32(value))
 }
 
+// loadWidth reads the 1, 2 or 4 bytes at address, as lodb.i does, without
+// touching the bytes after them.
+func (m *memory) loadWidth(address, width int32) int32 {
+	m.checkRange(address, width)
+	switch width {
+	case 1:
+		return int32(m.bytes[address])
+	case 2:
+		return int32(binary.LittleEndian.Uint16(m.bytes[address:]))
+	}
+	return int32(binary.LittleEndian.Uint32(m.bytes[address:]))
+}
+
 func (m *memory) storeByte(address int32, value byte) {
 	m.checkRange(address, 1)
 	m.bytes[address] = value

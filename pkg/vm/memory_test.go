@@ -145,3 +145,16 @@ func TestMemory_AllocStringAndAllocCellsCopyOntoTheHeap(t *testing.T) {
 		t.Errorf("string = %q, cells = %d %d", m.readString(s), m.load(cells), m.load(cells+cellBytes))
 	}
 }
+
+func TestMemory_LoadWidthReadsOnlyThoseBytesUpToTheEndOfMemory(t *testing.T) {
+	m := newMemory(nil, 1024, true, true)
+	m.push(0x12345678)
+	last := m.stp - 1
+
+	if got := m.loadWidth(last, 1); got != 0x12 {
+		t.Errorf("loadWidth(last, 1) = %#x, want 0x12", got)
+	}
+	if got := m.loadWidth(last-1, 2); got != 0x1234 {
+		t.Errorf("loadWidth(last-1, 2) = %#x, want 0x1234", got)
+	}
+}

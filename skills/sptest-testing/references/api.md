@@ -10,9 +10,11 @@ called them.
 forward void BeforePluginStart();   // runs before OnPluginStart in every test
 ```
 
-Order per test: `__sptest_setup_*` publics (from included fakes) → `BeforePluginStart` → `OnPluginStart` →
-`OnAllPluginsLoaded` → `OnMapStart` → `OnAutoConfigsBuffered` → `OnConfigsExecuted` → `Test_*`. Every test has a fresh
-server and plugin.
+Order per test: `__sptest_setup_*` publics (from included fakes) → `BeforePluginStart` → `AskPluginLoad2` →
+`OnPluginStart` → `OnLibraryAdded` (each library added so far, by name) → `OnAllPluginsLoaded` → `OnMapInit` →
+`OnMapStart` → `OnAutoConfigsBuffered` → `OnConfigsExecuted` → `Test_*`. Every test has a fresh server and plugin. If
+`AskPluginLoad2` returns anything but `APLRes_Success`, the plugin fails with its error and the start forwards don't
+run (test that with `SPTest_AssertFailState`).
 
 ## Driving the server
 
@@ -21,9 +23,9 @@ server and plugin.
 | `void SPTest_GameConVar(const char[] name, const char[] value)` | Registers a convar the game defines so `FindConVar` finds it. Call from `BeforePluginStart`. |
 | `void SPTest_SetConVar(const char[] name, const char[] value)` | Sets a convar, running the plugin's change hooks. |
 | `int SPTest_CreateEntity(const char[] classname)` | Spawns an entity like the map would, firing `OnEntityCreated`. Returns its index. |
-| `void SPTest_Wait(int frames = 1)` | Runs frames: timers fire, `OnGameFrame` runs, removed entities disappear at the end of each frame. |
+| `void SPTest_Wait(int frames = 1)` | Runs frames. Each frame: queued `ServerCommand`s run, then `RequestFrame` callbacks, due timers, `QueryClientConVar` answers, `OnGameFrame`; at its end kicked clients disconnect and removed entities are deleted (`OnEntityDestroyed`). |
 | `void SPTest_Advance(float seconds)` | Runs frames until that much game time passed, firing due timers. |
-| `void SPTest_StartMap(const char[] map)` | Changes map: kills `TIMER_FLAG_NO_MAPCHANGE` timers, then runs `OnMapStart`, `OnAutoConfigsBuffered`, `OnConfigsExecuted`. |
+| `void SPTest_StartMap(const char[] map)` | Changes map: `OnMapEnd` for the running map, kills `TIMER_FLAG_NO_MAPCHANGE` timers, clears precaches, then `OnMapInit`, `OnMapStart`, `OnAutoConfigsBuffered`, `OnConfigsExecuted`. |
 | `void SPTest_SetGameRoot(const char[] path)` | Points the server at another `addons/sourcemod` stand-in, relative to the current one. Call from `BeforePluginStart` (e.g. a missing dir to test "no config"). |
 | `void SPTest_ForceRandomInt(int value)` | Next `GetRandomInt` returns `value` (must be within that call's bounds). Queues. |
 | `void SPTest_ForceRandomFloat(float value)` | Same for `GetRandomFloat`. |
@@ -49,7 +51,7 @@ enum ClientKind { ClientKind_Human, ClientKind_Bot, ClientKind_SourceTV, ClientK
 | `void SPTest_DisconnectClient(int client)` | Runs `OnClientDisconnect` and `OnClientDisconnect_Post`. |
 | `void SPTest_SetClientConVar(int client, const char[] name, const char[] value)` | Sets a convar on the client's own game (`cl_language`, `rate`, …). `QueryClientConVar` answers with it on the next frame (`ConVarQuery_NotFound` for one never set), `GetClientInfo` reads it, `GetClientDataRate` reads `rate`. |
 | `void SPTest_SetClientIP(int client, const char[] ip)` | Sets the `"a.b.c.d:port"` address `GetClientIP` reads. Humans default to `192.0.2.<index>:27005`, fake clients to `127.0.0.1`. |
-| `void SPTest_RunCommand(int client, const char[] command, any ...)` | Runs a console command line as `client` (0 = server console): `OnClientCommand`, command listeners, then the registered command. Replies end up in the output. |
+| `void SPTest_RunCommand(int client, const char[] command, any ...)` | Runs a console command line as `client` (0 = server console): `OnClientCommand`, command listeners, then the registered command. Replies end up in the output. `say`/`say_team` from a client also run `OnClientSayCommand`, a `!name`/`/name` chat trigger (the command `name` or `sm_name`, replying to chat) and `OnClientSayCommand_Post` (not after a silent `/` trigger). |
 
 ## The game
 
@@ -126,23 +128,55 @@ See [test-doubles.md](test-doubles.md).
 | `int SPTest_NativeCalls(const char[] name)` | Calls since it was mocked/stubbed/spied. |
 | `void SPTest_AssertNativeCalled(const char[] name, int times = -1)` | Exactly `times`, or at least once with -1. |
 | `void SPTest_AssertNativeNotCalled(const char[] name)` | |
-| `void SPTest_AddLibrary(const char[] name)` | Registers a library so `LibraryExists(name)` is true (case-sensitive). |
+| `void SPTest_AddLibrary(const char[] name)` | Registers a library so `LibraryExists(name)` is true (case-sensitive). From `BeforePluginStart` the plugin gets `OnLibraryAdded` after `OnPluginStart`; from a test, straight away. |
 
 ## What the fake server models
 
-Entities and their props (`Get/SetEntProp*`, `FindEntityByClassname`, `CreateEntityByName` + `DispatchSpawn`,
-`RemoveEntity`, `AcceptEntityInput` + `SetVariant*`), convars (create, find, hooks, all getters/setters), timers
-(`CreateTimer`, `KillTimer`, `TriggerTimer`), game events (hook, create, fire, get/set), commands (`RegConsoleCmd`,
-`RegAdminCmd`, `RegServerCmd`, listeners, `GetCmdArg*`, `ReplyToCommand`, `ServerCommand`), clients (slots, userids,
-names, teams, life state, auth IDs, fake/SourceTV/Replay, weapon slots; clients have no admin flags, the console has
-all), KeyValues (files and strings),
-ArrayLists, `BuildPath`, gamedata (`LoadGameConfigFile`, offsets, SDK call setup, DHooks detours and hooks checked
-against the plugin's real gamedata files), `SDKCall` (recorded), SDKHooks damage, entity memory
-(`GetEntityAddress`/`LoadFromAddress`/`StoreToAddress`), `TF2_RespawnPlayer` and `TF2_RemoveWearable` (recorded),
-core string, formatting and float natives. `tf2_stocks.inc` stocks that read props (`TF2_GetClientTeam`,
-`TF2_GetPlayerClass`) work because they go through `GetClientTeam`/`GetEntProp`.
+- **Plugin lifecycle**: `AskPluginLoad2`/`AskPluginLoad`, the start and map forwards above, `OnLibraryAdded`,
+  `SetFailState`, `MarkNativeAsOptional`, `RegPluginLibrary`, `GetFeatureStatus`/`RequireFeature`,
+  `GetExtensionFileStatus` (SourceMod's bundled extensions are running), `GetMyHandle`, plugin iterators and info,
+  `LogStackTrace`, `FrameIterator`.
+- **Forwards and dynamic natives**: `CreateGlobalForward` (calls the public of that name, so a test file can declare it
+  to receive the forward), `CreateForward` + `AddToForward`, `Call_Start*`/`Call_Push*`/`Call_Finish`,
+  `GetFunctionByName`, `RequestFrame`; `CreateNative` with `GetNative*`/`SetNative*`/`ThrowNativeError` — so a test
+  can call the plugin's own natives once `AskPluginLoad2` has created them.
+- **Entities**: props (`Get/SetEntProp*`, vectors, strings, arrays), entity data (`FindSendPropInfo`, `FindDataMapInfo`,
+  `Get/SetEntData*`), `FindEntityByClassname`, `CreateEntityByName` + `DispatchSpawn`, `RemoveEntity`,
+  `AcceptEntityInput` + `SetVariant*`, entity references (with serials: a reference to a deleted entity stops
+  resolving), edict flags, `GetEntityNetClass` (set by `SPTest_SetEntityNetClass`), `OnEntityCreated`/
+  `OnEntityDestroyed`, SDKHooks (`SDKHook`, damage, `SDKHooks_TakeDamage` and `SDKHooks_DropWeapon` recorded).
+- **Convars**: create, find, change hooks, every getter/setter, flags, bounds, defaults, `ResetConVar`,
+  `SendConVarValue` (recorded), `QueryClientConVar` (answered next frame from `SPTest_SetClientConVar`).
+- **Timers and time**: `CreateTimer`, `KillTimer`, `TriggerTimer`, `GetGameTime`, `GetTickedTime`, `GetTime`/
+  `FormatTime`/`ParseTime` (the clock starts at 2025-01-01 00:00:00 UTC and moves with game time), `GetMapTimeLeft`/
+  `GetMapTimeLimit`/`ExtendMapTimeLimit` (from `mp_timelimit`).
+- **Events**: hook (pre/post), create, fire, cancel, get/set fields, `GetEventName`, broadcast flag,
+  `Event.FireToClient` (recorded).
+- **Commands**: `RegConsoleCmd`/`RegAdminCmd`/`RegServerCmd`, listeners, `GetCmdArg*`, `ReplyToCommand` and reply
+  sources, `ServerCommand` (runs next frame) / `ServerCommandEx` / `InsertServerCommand` / `ServerExecute`, command
+  flags and iterators, chat triggers (`!`, `/`) and `OnClientSayCommand(_Post)`, `FakeClientCommand`, server tags.
+- **Clients**: slots, userids, serials, names, teams, life state, auth IDs and account IDs, IPs, fake/SourceTV/Replay,
+  `GetClientInfo` and the client's convars, health/armor/frags/deaths/model/origin and network stats (from props or
+  fixed defaults), weapon slots, `KickClient` (recorded, disconnects at frame end), `ClientCommand` (recorded). Clients
+  have no admin flags and `GetUserAdmin` is `INVALID_ADMIN_ID`; the console has every flag.
+- **Messages**: `PrintToChat`/`Hint`/`Center`/`Console`, `PrintToServer`, `LogMessage`/`LogError`/`LogToGame`, HUD text
+  (`SetHudTextParams*`, `ShowHudText`, HUD synchronizers), `ShowVGUIPanel` and `CreateDialog` (recorded).
+- **Data structures**: ArrayList, ArrayStack, StringMap (with snapshots), DataPack, KeyValues (files, strings, export),
+  sorting (`SortIntegers`, `SortCustom1D`, `ArrayList.Sort`, …), handles (`CloneHandle`, `delete`).
+- **Strings, vectors, maths**: core string natives, `Format` family, float natives, vector natives, random numbers
+  (seedable and forceable), command-line params (`GetCommandLineParam*`).
+- **Game and map**: `GetEngineVersion`, game folder/description, tick count/interval, `IsMapValid`/`FindMap`/
+  `GetMapDisplayName`/`ReadMapList` (the current map, plus the map cycle set from Go), precaching, `GetClientsInRange`.
+- **Gamedata and memory**: `LoadGameConfigFile` (offsets, keys, addresses, signatures), SDK call setup checked against the
+  plugin's real gamedata, `SDKCall` (recorded), DHooks detours (driven with `SPTest_CallDetour`), hooks and their
+  params/returns, entity memory (`GetEntityAddress`, `LoadFromAddress`/`StoreToAddress`; gamedata addresses and
+  signatures also point at zeroed blocks a test can store to).
+- **TF2**: `TF2_RespawnPlayer` and `TF2_RemoveWearable` (recorded). `tf2_stocks.inc` stocks that read props
+  (`TF2_GetClientTeam`, `TF2_GetPlayerClass`) work because they go through `GetClientTeam`/`GetEntProp`.
 
 Not modelled: what the game does in reaction (a team change killing the player, events the game fires, round flow),
-other TF2 extension natives (`TF2_SetPlayerClass`, `TF2_AddCondition`, ...), `RequestFrame`, file I/O beyond
-KeyValues/gamedata, `AutoExecConfig` (a no-op: no cfg is executed), third-party extensions and library plugins. Calling
-an unmodelled native fails naming it — mock it. The list grows; when unsure, run the test and see.
+other TF2 extension natives (`TF2_SetPlayerClass`, `TF2_AddCondition`, ...), file I/O beyond KeyValues/gamedata
+(`OpenFile`, `FileExists`, directories), `AutoExecConfig` (a no-op: no cfg is executed), menus, translations,
+clientprefs, databases, `OnPluginEnd`, third-party extensions and other plugins. Calling an unmodelled native fails
+naming it — mock it. The list grows; when unsure, run the test and see, or (inside the sptest repository)
+`grep -rn '"NativeName"' pkg/sourcemod/*_natives.go`.

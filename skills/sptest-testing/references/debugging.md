@@ -25,6 +25,8 @@
 | `native "X" is not implemented (bind a fake for it)` | The plugin (or test) called a native the fake server doesn't model. | `SPTest_MockNative`/`SPTest_StubNative` it (in `BeforePluginStart` if a start forward calls it), include a bundled fake, or `WithNative` from Go. See test-doubles.md. If it's a core SourceMod native that should obviously work, it's a gap in sptest — report it. |
 | `OnPluginStart: ...` (every test fails the same way) | Startup broke before any test ran. | Fix what start needs: game convars (`SPTest_GameConVar`), configs/gamedata (`gameRoot`), mocks in `BeforePluginStart`. |
 | `the plugin failed while starting` + reason | `SetFailState` during start, not expected by the test. | Supply what it needs, or `SPTest_AssertFailState("...")` if that's the behaviour under test. |
+| `the plugin refused to load: ...` | `AskPluginLoad2` returned `APLRes_Failure`/`APLRes_SilentFailure` (wrong game engine, missing library...). | Set up what it checks (`SPTest_AddLibrary`, ...) in `BeforePluginStart`, or `SPTest_AssertFailState` the refusal. |
+| `native "LoadTranslations" is not implemented` | Translations aren't modelled. | `SPTest_StubNative("LoadTranslations")` in `BeforePluginStart`; `%t`/`%T` format as the phrase name, untranslated, so assert on the phrase name. |
 | `the plugin called SetFailState("...")` | `SetFailState` during the test. | Same. |
 | `the plugin does not use a native called "X"` | A double named a native the plugin never references (typo, wrong methodmap name). | Fix the name; methodmap natives are `Type.Method`, properties `Type.Prop.get`. |
 | `the plugin has not created a detour of "X"` | `SPTest_CallDetour` on a function with no detour. | Check gamedata name, that `DynamicDetour.FromConf` + `Enable` ran, and the game root. |
@@ -33,6 +35,8 @@
 | `risky: the test performed no assertions` (WARN) | Passed without asserting. | Add an assertion, or `SPTest_ExpectNoErrors()` if not throwing is the point. |
 | `sourcemod: client rejected` | `OnClientConnect` returned false in `SPTest_ConnectClient`. | Expected? Test the decision directly; otherwise fix setup. |
 | `sourcemod: no free client slots` / `no free entity slots` | Too many `SPTest_ConnectClient`/entities. | Disconnect or use fewer. |
+| Something "doesn't happen" (callback, removal, command, query answer) | It happens on the next frame: `RequestFrame`, `ServerCommand`, `QueryClientConVar`, `KickClient`, `RemoveEntity`. | `SPTest_Wait()` after the action. |
+| A stored entity reference resolves to -1 | The entity was removed; references carry a serial and don't follow a reused index. | Expected — re-find the entity, or fix the plugin if it should have kept it. |
 | `spcomp failed for ...: ... error 017: undefined symbol "x"` | Compile error, with spcomp's file(line) and a caret. | Fix the code. Missing `#include <foo>` → add the include via `sptest.json` `includes`/`includeDirs` or an `include/` dir next to the test. |
 | `no tests found in ... (declare public void Test_Name())` | No public `Test_` functions (forgot `public`?). | Declare them `public void Test_...()`. |
 | `... is not a test file: test file names end in _test.sp` | Wrong file name. | Rename. |

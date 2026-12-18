@@ -1,7 +1,7 @@
 # Test doubles: natives the server doesn't model
 
 The fake server implements what ships with SourceMod. Natives of third-party extensions and library plugins
-(SteamWorks, Connect, TF2 Attributes, TF Econ Data, TF2Items, your own plugin's API) stay unbound, and calling one
+(SteamWorks, Connect, TF2 Attributes, TF Econ Data, TF2Items, another plugin's API) stay unbound, and calling one
 fails:
 
 ```
@@ -10,6 +10,9 @@ OnPluginStart: native "SteamWorks_GetPublicIP" is not implemented (bind a fake f
 ```
 
 That is the cue to stand in for it. Never change the plugin, `#undef` the native, or mark it optional to dodge this.
+
+Natives the plugin under test creates itself (`CreateNative` in `AskPluginLoad2`) are real: the test calls them
+without a double (see recipes.md, "A library plugin's own API").
 
 ## Choosing a double
 

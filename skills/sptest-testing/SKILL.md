@@ -1,14 +1,15 @@
 ---
 name: sptest-testing
-description: Write, run, debug and investigate tests for SourceMod plugins with sptest, which compiles a plugin with the real SourcePawn compiler and runs it on a fake SourceMod server with no game server. Use when the user wants to test a SourceMod/SourcePawn plugin, add or fix a *_test.sp file, make failing sptest tests pass, find out why a test fails (assertion failures, script errors, "native ... is not implemented", SetFailState, compile errors), mock or stub extension natives (SteamWorks, TF2 Attributes, TF Econ Data, TF2Items, DHooks), measure coverage, or drive sptest from Go tests. Triggers on sptest, sptest.inc, *_test.sp, Test_ functions, BeforePluginStart, MockNative, AssertOutputContains, sptest.json, "test my plugin".
+description: Write, run, debug and investigate tests for SourceMod plugins with sptest, which compiles a plugin with the real SourcePawn compiler and runs it on a fake SourceMod server with no game server. Use when the user wants to test a SourceMod/SourcePawn plugin, add or fix a *_test.sp file, make failing sptest tests pass, find out why a test fails (assertion failures, script errors, "native ... is not implemented", SetFailState, compile errors), mock or stub extension natives (SteamWorks, TF2 Attributes, TF Econ Data, TF2Items, DHooks), measure coverage, or drive sptest from Go tests. Triggers on sptest, sptest.inc, *_test.sp, Test_ functions, BeforePluginStart, SPTest_MockNative, SPTest_AssertOutputContains, sptest.json, "test my plugin".
 ---
 
 # Testing SourceMod plugins with sptest
 
 sptest compiles a plugin with the real `spcomp`, runs the bytecode in a SourcePawn VM on a **fake SourceMod server**,
 and runs the `public void Test_*()` functions of a test file. There is no game: the server models SourceMod's own
-natives (entities, convars, timers, events, commands, clients, KeyValues, ArrayLists, gamedata, SDKHooks damage, DHooks
-detours, TF2 natives), and everything the game would do *in reaction* is up to the test.
+natives (entities and their data, convars, timers and `RequestFrame`, events, commands and chat triggers, clients and
+their convars, forwards and `CreateNative`, KeyValues, ArrayLists, StringMaps, DataPacks, gamedata, SDKHooks damage,
+DHooks detours, HUD text, time, a few TF2 natives), and everything the game would do *in reaction* is up to the test.
 
 Read the reference that matches the task before writing much code:
 
@@ -16,7 +17,7 @@ Read the reference that matches the task before writing much code:
 | --- | --- |
 | Every native in `sptest.inc`, its exact signature and failure message | [references/api.md](references/api.md) |
 | Plugin calls an extension / other plugin's natives; mocking, stubbing, spying, the bundled fakes | [references/test-doubles.md](references/test-doubles.md) |
-| How to test commands, events, timers, convars, configs, gamedata, clients, damage, detours, memory, randomness | [references/recipes.md](references/recipes.md) |
+| How to test commands and chat, events, timers and frames, convars (server and client), configs, gamedata, clients, entities, damage, detours, memory, randomness, map changes, a library plugin's own natives and forwards | [references/recipes.md](references/recipes.md) |
 | A test fails, errors, or behaves unexpectedly | [references/debugging.md](references/debugging.md) |
 | Tests written in Go, or SourcePawn tests run under `go test` | [references/go-api.md](references/go-api.md) |
 
@@ -26,10 +27,13 @@ Read the reference that matches the task before writing much code:
   plugin's functions and read its globals directly. Nothing in the plugin needs changing to be testable.
 - **Every test gets a fresh server and a fresh plugin** (globals reset). Order per test:
   1. `__sptest_setup_*` publics from included fakes (name order),
-  2. `BeforePluginStart()` if declared — register game convars, mock natives, point at another game root,
-  3. `OnPluginStart`, `OnAllPluginsLoaded`, then `OnMapStart`, `OnAutoConfigsBuffered` and `OnConfigsExecuted` (map
-     `itemtest` unless `sptest.json` says otherwise),
-  4. the `Test_` function.
+  2. `BeforePluginStart()` if declared — register game convars, mock natives, add libraries, point at another game
+     root,
+  3. `AskPluginLoad2` (it can refuse to load, which fails the plugin with its error), `OnPluginStart`,
+     `OnLibraryAdded` for each library added so far, `OnAllPluginsLoaded`,
+  4. `OnMapInit`, `OnMapStart`, `OnAutoConfigsBuffered` and `OnConfigsExecuted` (map `itemtest` unless `sptest.json`
+     says otherwise),
+  5. the `Test_` function.
 - Tests run in name order, but never rely on it: no state survives between tests.
 - A test **fails** on a failed assertion, `SPTest_Fail(...)`, or any script error — raised in the test or in plugin code it
   triggered (a hook, timer, command, event callback). It also fails if the plugin called `SetFailState` and the test
@@ -40,9 +44,10 @@ Read the reference that matches the task before writing much code:
   `native "X" is not implemented (bind a fake for it)`. Never "work around" that by changing the plugin; fake the native
   in the test (see test-doubles).
 - Effects outside the server (`SDKCall`, `ClientCommand`, `ChangeClientTeam`, `KickClient`, `EquipPlayerWeapon`,
-  `TF2_RespawnPlayer`, …) are **recorded as text** like `TF2_RespawnPlayer(3)` and checked with `SPTest_AssertCalled`.
+  `SDKHooks_TakeDamage`, `SendConVarValue`, `Event.FireToClient`, `ShowVGUIPanel`, `TF2_RespawnPlayer`, …) are
+  **recorded as text** like `TF2_RespawnPlayer(3)` and checked with `SPTest_AssertCalled`.
 - Messages land in the **output**, checked with `SPTest_AssertOutputContains`: `PrintToServer` as-is, `LogMessage` as
-  `L text`, `LogError` as `L [ERROR] text`, and messages to clients as `[chat #1] text` (`chat`, `hint`, `center`,
+  `L text` (so is `LogToGame`), `LogError` as `L [ERROR] text`, and messages to clients as `[chat #1] text` (`chat`, `hint`, `center`,
   `hud`, `console`, then the client index).
 
 ## Workflow
@@ -162,21 +167,26 @@ call stack, innermost first, with file and line. Go straight to the top frame. F
 
 ## Pitfalls that cost time
 
-- **Forgetting `SPTest_Wait()`**: `RemoveEntity`/`AcceptEntityInput("Kill")` take effect at the end of a frame, and timers only
-  fire as frames run (`SPTest_Advance(seconds)` for timed things).
+- **Forgetting `SPTest_Wait()`**: these only happen when a frame runs — `RemoveEntity`/`AcceptEntityInput("Kill")`
+  (end of the frame, firing `OnEntityDestroyed`), `RequestFrame` callbacks, `ServerCommand` lines, `QueryClientConVar`
+  answers, `KickClient` disconnects, and timers (`SPTest_Advance(seconds)` for timed things).
 - **Expecting the game to react**: changing team doesn't kill the player, killing doesn't fire `player_death`, a round
   doesn't start. Fire the events yourself (`CreateEvent(...)` + `.Fire()`), in the order the game would.
 - **Fresh clients** join with no team, no class, dead, and no admin flags (admin commands answer "You do not have
   access"; the server console, client 0, has every flag). Set up what the code under test checks: `ChangeClientTeam`
-  (sets the team), `TF2_RespawnPlayer`, or props directly — e.g. `SetEntProp(client, Prop_Send, "m_iClass", ...)`,
+  (sets the team), `TF2_RespawnPlayer`, `SPTest_SetClientConVar` (`cl_language`, …), or props directly — e.g. `SetEntProp(client, Prop_Send, "m_iClass", ...)`,
   which `TF2_GetPlayerClass` reads. `TF2_SetPlayerClass` is **not** modelled; mock it if the plugin calls it.
 - **Mocking too late**: if `OnPluginStart` calls the native, mock it in `BeforePluginStart`, not in the test.
 - **Misspelled or unused native names** in `SPTest_MockNative`/`SPTest_StubNative`/`SPTest_SpyNative` fail the test
   (`the plugin does not use a native called "X"`) — the plugin must actually reference it.
 - **`SPTest_AssertEquals` on floats** compares bit patterns; use `SPTest_AssertFloatEquals`.
+- **`LoadTranslations` and other unmodelled natives in `OnPluginStart`** (translations, menus, clientprefs, databases,
+  file I/O) fail every test the same way: stub or mock them in `BeforePluginStart`.
 - **Game convars** (`mp_*`, `tf_*`, `sv_*`) don't exist until registered with `SPTest_GameConVar` (in `BeforePluginStart`) or
   `"convars"` in `sptest.json`; otherwise `FindConVar` returns null.
 - **Randomness**: queue values with `SPTest_ForceRandomInt`/`SPTest_ForceRandomFloat` (they must be within the call's bounds), or
   `SetRandomSeed` for repeatable sequences.
+- **Chat commands**: `SPTest_RunCommand(client, "say !hello")` runs `OnClientSayCommand`, then the `sm_hello` chat
+  trigger (replies go to `[chat #N]`); `/hello` is silent and skips `OnClientSayCommand_Post`.
 - `SPTest_CreateEntity` (test) spawns like the map does and fires `OnEntityCreated`; `CreateEntityByName` (plugin) needs
   `DispatchSpawn`, as in the game.

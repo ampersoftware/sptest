@@ -21,10 +21,32 @@ public void Test_ServerConsoleCanReload()
 ```
 
 `SPTest_RunCommand` runs `OnClientCommand`, then the command's listeners (`AddCommandListener`), then the registered
-command; `Plugin_Handled` from any of them stops the rest. Chat is the `say` command: `SPTest_RunCommand(client, "say hi")`
-reaches `say` listeners, but SourceMod's chat-trigger translation (`!hello` to `sm_hello`) is not modelled, so run
-`sm_hello` directly. Clients have no admin flags, so admin commands reply `[SM] You do not have access to this
-command.`; run them as the console (client 0) to test the command itself.
+command; `Plugin_Handled` from any of them stops the rest. Clients have no admin flags, so admin commands reply
+`[SM] You do not have access to this command.`; run them as the console (client 0) to test the command itself.
+
+### Chat
+
+Chat is the `say` (or `say_team`) command, handled the way SourceMod does:
+
+```sourcepawn
+public void Test_BangCommandRepliesInChat()
+{
+    int client = SPTest_ConnectClient("Alice");
+    SPTest_RunCommand(client, "say !hello");                    // OnClientSayCommand, then sm_hello
+    SPTest_AssertOutputContains("[chat #1] Hello Alice");       // replies to a chat trigger go to chat
+}
+
+public void Test_FiltersSwearing()
+{
+    int client = SPTest_ConnectClient("Alice");
+    SPTest_RunCommand(client, "say darn");
+    SPTest_AssertEquals(1, g_Filtered);                         // the plugin's OnClientSayCommand counted it
+}
+```
+
+`OnClientSayCommand` runs first and can block the message with `Plugin_Handled`. A message starting with `!` or `/`
+and naming a registered command (`hello` or `sm_hello`) runs it; `/` is silent, so `OnClientSayCommand_Post` doesn't run
+for it. `IsChatTrigger()` is true while the trigger's command runs. `say` listeners (`AddCommandListener`) run too.
 
 ## Events
 
@@ -66,8 +88,21 @@ public void Test_RemovedOnTheNextFrame()
 }
 ```
 
-`SPTest_Wait(n)` runs `n` frames (timers due by then fire, `OnGameFrame` runs). `SPTest_Advance(seconds)` runs as many frames as it
-takes. `RequestFrame` is not modelled; mock it if the plugin uses it.
+`SPTest_Wait(n)` runs `n` frames (timers due by then fire, `OnGameFrame` runs). `SPTest_Advance(seconds)` runs as many
+frames as it takes (a frame is 1/66.67 s). `RequestFrame(callback, data)` runs on the next frame, and so do lines the
+plugin sent with `ServerCommand`: one `SPTest_Wait()` covers both.
+
+```sourcepawn
+public void Test_ExecutesTheConfigNextFrame()
+{
+    SPTest_RunCommand(0, "sm_myplugin_apply");               // the plugin ServerCommand("mp_timelimit 10")
+    SPTest_Wait();
+    SPTest_AssertConVar("mp_timelimit", "10");
+}
+```
+
+The wall clock (`GetTime`, `FormatTime`) starts at 2025-01-01 00:00:00 UTC and moves on with game time, so
+`SPTest_Advance(3600.0)` is an hour later. `GetMapTimeLeft` reads `mp_timelimit` (register it with `SPTest_GameConVar`).
 
 ## Convars
 
@@ -91,8 +126,25 @@ public void Test_ConfigSetsQuota()
 }
 ```
 
-Plugin convars created by `CreateConVar` exist after `OnPluginStart`. `AutoExecConfig` is a no-op (no cfg file is
-executed): set the values the config would have set with `SPTest_SetConVar` or `"convars"` in `sptest.json`.
+Plugin convars created by `CreateConVar` exist after `OnPluginStart`, with their bounds and flags. `AutoExecConfig` is
+a no-op (no cfg file is executed): set the values the config would have set with `SPTest_SetConVar` or `"convars"` in
+`sptest.json`.
+
+### Client convars
+
+```sourcepawn
+public void Test_GreetsInTheClientsLanguage()
+{
+    int client = SPTest_ConnectClient("Alice");
+    SPTest_SetClientConVar(client, "cl_language", "german");
+    SPTest_RunCommand(client, "sm_lang");                    // the plugin QueryClientConVar(client, "cl_language", ...)
+    SPTest_Wait();                                           // the answer arrives on the next frame
+    SPTest_AssertOutputContains("[chat #1] Hallo");
+}
+```
+
+A convar never set answers `ConVarQuery_NotFound`. `GetClientInfo` reads the same values immediately;
+`SetFakeClientConVar` sets them for bots. `SPTest_SetClientIP(client, "203.0.113.5:27005")` sets what `GetClientIP` reads.
 
 ## Configs and gamedata
 
@@ -141,6 +193,12 @@ return value and reason. `SPTest_DisconnectClient(client)` frees the slot and ru
 
 ## Entities and inputs
 
+Entities created by the test or the plugin fire `OnEntityCreated`; removed ones fire `OnEntityDestroyed` when the frame
+ends. Entity references (`EntIndexToEntRef`) carry a serial, so a reference kept to a removed entity resolves to -1
+even after its index is reused — test that stale-reference path by removing, `SPTest_Wait()`ing and creating another.
+Set what `GetEntityNetClass` gives with `SPTest_SetEntityNetClass(entity, "CObjectSentrygun")`; `FindSendPropInfo`
+and `GetEntData`/`SetEntData` work on the same props as `GetEntProp`.
+
 ```sourcepawn
 public void Test_SetsTheRoundTimer()
 {
@@ -184,6 +242,15 @@ public void Test_RespawnRoomBlocksRed()
 The detour name is the gamedata function name. The plugin must have created and enabled the detour (usually in
 `OnPluginStart`), and gamedata must be under the game root.
 
+Gamedata `Addresses` and `Signatures` also resolve to zeroed fake blocks: lay out what the plugin reads from
+`GameData.GetAddress("x")` by getting the same address in the test and storing to it:
+
+```sourcepawn
+GameData gd = new GameData("myplugin.games");
+StoreToAddress(gd.GetAddress("g_pGameRules") + view_as<Address>(8), 1, NumberType_Int32);
+delete gd;
+```
+
 ## SDK calls
 
 `SDKCall` is recorded with its rendered arguments; assert on the text:
@@ -217,8 +284,10 @@ public void Test_ResetsOnMapChange()
 }
 ```
 
-The starting map is `itemtest` unless `"map"` in `sptest.json` sets another. `OnMapEnd` is not run; timers created
-with `TIMER_FLAG_NO_MAPCHANGE` are killed.
+The starting map is `itemtest` unless `"map"` in `sptest.json` sets another. A map change runs `OnMapEnd` for the
+running map, kills timers created with `TIMER_FLAG_NO_MAPCHANGE`, clears precached models/sounds, then runs
+`OnMapInit` and the start forwards. `IsMapValid`/`FindMap` know the current map (and, from Go, the map cycle set with
+`sourcemod.WithMapCycle`, which `ReadMapList` returns).
 
 ## Libraries and optional dependencies
 
@@ -227,7 +296,42 @@ public void BeforePluginStart() { SPTest_AddLibrary("updater"); SPTest_StubNativ
 public void Test_RegistersWithUpdater() { SPTest_AssertNativeCalled("Updater_AddPlugin", 1); }
 ```
 
-Leave the library out in another test to cover the path where it's missing.
+Leave the library out in another test to cover the path where it's missing. Added in `BeforePluginStart`, a library
+reaches the plugin's `OnLibraryAdded` after `OnPluginStart`; added during a test, straight away. A plugin's own
+`RegPluginLibrary` makes `LibraryExists` true for its name.
+
+## A library plugin's own API (natives and forwards)
+
+`AskPluginLoad2` runs, so `CreateNative` and `RegPluginLibrary` work and the test file can call the plugin's natives as
+another plugin would. `CreateGlobalForward` calls the public with the forward's name, so the test can declare it to
+receive the forward:
+
+```sourcepawn
+#include "myapi.sp"          // AskPluginLoad2: CreateNative("MyApi_GetPoints", ...), g_OnPoints = new GlobalForward("MyApi_OnPoints", ...)
+#include <sptest>
+
+int g_Received = -1;
+
+public void MyApi_OnPoints(int client, int points) { g_Received = points; }
+
+public void Test_NativeReturnsPoints()
+{
+    int client = SPTest_ConnectClient("Alice");
+    SPTest_RunCommand(client, "sm_addpoints 5");
+    SPTest_AssertEquals(5, MyApi_GetPoints(client));
+    SPTest_AssertEquals(5, g_Received);
+}
+```
+
+`ThrowNativeError` raises a script error in the caller, which fails the test, so keep native tests to valid calls (or
+call the native's implementing function directly to check what it does with bad input). Natives of *other* plugins the
+plugin calls are still unbound: mock them (see test-doubles.md). If `AskPluginLoad2` returns `APLRes_Failure`, the plugin
+fails to load with its error, which `SPTest_AssertFailState("...")` checks.
+
+## HUD text and other messages
+
+`ShowHudText`/`ShowSyncHudText` appear in the output as `[hud #N] text` (`ClearSyncHud` draws an empty one), `LogToGame`
+as `L text`. Panels and dialogs are recorded: `SPTest_AssertCalled("ShowVGUIPanel(1, ")`.
 
 ## Testing helper functions directly
 

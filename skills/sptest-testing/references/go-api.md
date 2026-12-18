@@ -19,8 +19,8 @@ For finer control: `suite, err := sptest.Compile(path, opts...)`, then `suite.Te
 
 ## Tests in Go
 
-`Load` compiles the plugin itself (no test file), starts it (`OnPluginStart`, `OnMapStart`, `OnConfigsExecuted`) and
-returns a chainable `Plugin`. Every method fails the test on a script error.
+`Load` compiles the plugin itself (no test file), starts it (`AskPluginLoad2`, `OnPluginStart`, `OnLibraryAdded`,
+`OnAllPluginsLoaded`, then `OnMapInit` through `OnConfigsExecuted`) and returns a chainable `Plugin`. Every method fails the test on a script error.
 
 ```go
 func TestRemovesSmokeVolumes(t *testing.T) {
@@ -49,11 +49,23 @@ func TestCountsKills(t *testing.T) {
 `AssertConVar`, `AssertOutputContains`, `AssertFailState`, `AssertEntityInput(entity, input, value)`, `AssertCalled`,
 `AssertNotCalled`, plus `T()` and `Server()`.
 
-`Server()` (a `sourcemod.Server`) exposes everything else: `Output()`, `Calls()`, `Errors()`, `FailState()`,
-`Entities(classname)`, `EntityClassname(i)`, `IsValidEntity(i)`, `EntityInputs(i)`, `EntityAddress(i)`,
-`LoadMemory`/`StoreMemory`, `ConVar(name)`, `AddConVar`, `IsClientInGame`, `ClientUserID`, `ClientName`,
-`CallDetour(name, this, params...)`, `DefineItem`, `AddLibrary`, `SetSeed`, `ForceRandomInt`/`Float`, `GameTime()`,
-`Plugin()` (the VM plugin: `Invoke`, `Bind`, memory access).
+`Server()` (a `sourcemod.Server`) exposes everything else:
+
+- what happened: `Output()`, `Calls()`, `Errors()`, `FailState()`;
+- entities: `Entities(classname)`, `EntityClassname(i)`, `IsValidEntity(i)`, `EntityInputs(i)`, `EntityAddress(i)`,
+  `SetEntityNetClass`/`EntityNetClass`, `DamageEntity`;
+- memory: `LoadMemory`/`StoreMemory`, `GameDataAddress(name)`/`GameDataSignature(name)` (the fake addresses gamedata
+  `Addresses`/`Signatures` resolve to);
+- convars: `ConVar(name)`, `AddConVar`, `SetConVar`;
+- clients: `ConnectClient`, `DisconnectClient`, `IsClientInGame`, `ClientUserID`, `ClientName`, `SetClientIP`/
+  `ClientIP`, `SetClientConVar`/`ClientConVar`, `RunCommand`;
+- libraries: `AddLibrary`, `RemoveLibrary` (runs `OnLibraryRemoved` — only reachable from Go), `LibraryExists`;
+- map and time: `StartMap`, `MapName`, `SetMapCycle`/`MapCycle` (what `ReadMapList`, `IsMapValid` and `FindMap` see),
+  `RunFrames`, `Advance`, `GameTime()`, `SetTime`/`Time` (the wall clock `GetTime` reads), `SetCommandLine`/
+  `CommandLine`;
+- game: `FireEvent`, `CallDetour(name, this, params...)`, `DetourArgTypes`, `DefineItem`, `SetSeed`/`Seed`,
+  `ForceRandomInt`/`Float`, `SetGameRoot`/`GameRoot`;
+- `Plugin()` (the VM plugin: `Invoke`, `Bind`, memory access).
 
 ## Options (both `Load` and `Compile`/`RunFile`; applied after `sptest.json`)
 
@@ -65,7 +77,7 @@ func TestCountsKills(t *testing.T) {
 | `WithGameRoot(dir)` | The `addons/sourcemod` stand-in. |
 | `WithMap(name)` | Starting map (default `itemtest`). |
 | `WithConVar(name, value)` | Register a game convar before start. |
-| `WithServerOption(sourcemod.WithMaxClients(n), sourcemod.WithSeed(s), ...)` | Pass through to the fake server. |
+| `WithServerOption(opts...)` | Pass through to the fake server: `sourcemod.WithMaxClients(n)`, `WithSeed(s)`, `WithTime(t)` (wall clock at start), `WithCommandLine(line)`, `WithMapCycle(maps...)`, `WithPluginFile(name)` (what `GetPluginFilename` gives). |
 | `WithNative(name, fn)` | Bind a Go fake before the plugin starts, over any server binding. |
 
 ## Go native fakes

@@ -830,6 +830,239 @@ public void Test_TranslateWeaponEntForClassKnowsMultiClassWeapons()
 	}
 }
 
+func TestTestNatives_RIPExtFakeEncodesDecodesAndAnswersRequests(t *testing.T) {
+	path := writeSource(t, `#include <sourcemod>
+#include <ripext>
+#include <sptest>
+#include <sptest/ripext>
+
+int g_Status;
+char g_Name[64];
+
+void OnUser(HTTPResponse response, any value, const char[] error)
+{
+	g_Status = view_as<int>(response.Status);
+	if (response.Status == HTTPStatus_OK || response.Status == HTTPStatus_Created)
+	{
+		JSONObject data = view_as<JSONObject>(response.Data);
+		data.GetString("name", g_Name, sizeof(g_Name));
+	}
+}
+
+public void Test_Encode()
+{
+	JSONObject o = new JSONObject();
+	o.SetString("name", "a\"b\n");
+	o.SetInt("n", -5);
+	o.SetFloat("f", 0.1);
+	o.SetFloat("g", 100.0);
+	o.SetBool("t", true);
+	o.SetNull("z");
+	JSONArray a = new JSONArray();
+	a.PushInt(1); a.PushString("é"); a.PushInt64("9223372036854775807");
+	o.Set("a", a);
+	delete a;
+	char s[512];
+	SPTest_Assert(o.ToString(s, sizeof(s)));
+	SPTest_AssertStrEquals("{\"name\": \"a\\\"b\\n\", \"n\": -5, \"f\": 0.10000000149011612, \"g\": 100.0, \"t\": true, \"z\": null, \"a\": [1, \"é\", 9223372036854775807]}", s);
+	o.ToString(s, sizeof(s), JSON_COMPACT | JSON_SORT_KEYS | JSON_ENSURE_ASCII);
+	SPTest_AssertStrEquals("{\"a\":[1,\"\\u00E9\",9223372036854775807],\"f\":0.10000000149011612,\"g\":100.0,\"n\":-5,\"name\":\"a\\\"b\\n\",\"t\":true,\"z\":null}", s);
+	o.ToString(s, sizeof(s), JSON_INDENT(2));
+	SPTest_AssertStrEquals("{\n  \"name\": \"a\\\"b\\n\",\n  \"n\": -5,\n  \"f\": 0.10000000149011612,\n  \"g\": 100.0,\n  \"t\": true,\n  \"z\": null,\n  \"a\": [\n    1,\n    \"é\",\n    9223372036854775807\n  ]\n}", s);
+	JSONArray b = view_as<JSONArray>(o.Get("a"));
+	b.PushBool(false);
+	SPTest_AssertEquals(4, b.Length);
+	delete b;
+	b = view_as<JSONArray>(o.Get("a"));
+	SPTest_AssertEquals(4, b.Length);
+	delete o;
+	SPTest_AssertEquals(4, b.Length);
+	JSONArray fl = new JSONArray();
+	fl.PushFloat(1.0e20); fl.PushFloat(1.5e-7); fl.PushFloat(-2.5); fl.PushFloat(0.0);
+	fl.ToString(s, sizeof(s));
+	SPTest_AssertStrEquals("[1.0000000200408773e20, 1.5000000530562829e-7, -2.5, 0.0]", s);
+}
+
+public void Test_Decode()
+{
+	JSONObject o = JSONObject.FromString("{\"a\": [1, 2.5, \"x\\u00e9\\ud83d\\ude00\"], \"big\": 12345678901234, \"b\": true, \"n\": null}");
+	JSONArray a = view_as<JSONArray>(o.Get("a"));
+	SPTest_AssertEquals(1, a.GetInt(0));
+	SPTest_AssertFloatEquals(2.5, a.GetFloat(1));
+	char s[64];
+	a.GetString(2, s, sizeof(s));
+	SPTest_AssertStrEquals("xé😀", s);
+	o.GetInt64("big", s, sizeof(s));
+	SPTest_AssertStrEquals("12345678901234", s);
+	SPTest_Assert(o.GetBool("b"));
+	SPTest_Assert(o.IsNull("n"));
+	SPTest_Assert(!o.HasKey("q"));
+	JSONObjectKeys keys = o.Keys();
+	char key[16], all[64];
+	while (keys.ReadKey(key, sizeof(key))) { StrCat(all, sizeof(all), key); StrCat(all, sizeof(all), ","); }
+	SPTest_AssertStrEquals("a,big,b,n,", all);
+	delete keys;
+	SPTest_Assert(o.Remove("big"));
+	SPTest_AssertEquals(3, o.Size);
+}
+
+public void Test_Error_Syntax() { JSONObject.FromString("{\"a\": }"); }
+public void Test_Error_Empty() { JSONObject.FromString(""); }
+public void Test_Error_Trailing() { JSONArray.FromString("[1] x"); }
+public void Test_Error_Missing() { JSONObject o = new JSONObject(); o.GetInt("nope"); }
+
+public void Test_Request()
+{
+	HTTPRequest r = new HTTPRequest("https://api.example.com/users");
+	r.AppendQueryParam("id", "%d", 7);
+	r.AppendQueryParam("q", "a b&c");
+	r.SetHeader("X-Key", "k%d", 1);
+	r.SetBasicAuth("user", "pass");
+	r.Get(OnUser, 3);
+	SPTest_AssertEquals(1, RIPExtFake_WaitingCount());
+	RIPExtFake_AssertRequested("GET", "https://api.example.com/users");
+	char s[256];
+	RIPExtFake_GetRequestURL(0, s, sizeof(s));
+	SPTest_AssertStrEquals("https://api.example.com/users?id=7&q=a%20b%26c", s);
+	SPTest_Assert(RIPExtFake_GetRequestHeader(0, "x-key", s, sizeof(s)));
+	SPTest_AssertStrEquals("k1", s);
+	RIPExtFake_GetRequestHeader(0, "Authorization", s, sizeof(s));
+	SPTest_AssertStrEquals("Basic dXNlcjpwYXNz", s);
+	RIPExtFake_Respond(HTTPStatus_OK, "{\"name\": \"Bob\"}");
+	SPTest_AssertEquals(200, g_Status);
+	SPTest_AssertStrEquals("Bob", g_Name);
+
+	JSONObject body = new JSONObject();
+	body.SetInt("x", 1);
+	HTTPRequest p = new HTTPRequest("https://api.example.com/users");
+	p.Post(body, OnUser);
+	RIPExtFake_GetRequestBody(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("{\"x\": 1}", s);
+	RIPExtFake_SetResponse("POST", "https://api.example.com/users", HTTPStatus_Created, "{\"name\": \"New\"}");
+	SPTest_Wait();
+	SPTest_AssertEquals(201, g_Status);
+	SPTest_AssertStrEquals("New", g_Name);
+}
+
+HTTPStatus g_FileStatus;
+char g_FileError[64];
+void OnFile(HTTPStatus status, any value, const char[] error) { g_FileStatus = status; strcopy(g_FileError, sizeof(g_FileError), error); }
+
+public void Test_Floats()
+{
+	JSONArray a = new JSONArray();
+	a.PushFloat(3.4e38); a.PushFloat(123456.789); a.PushFloat(1.0e16); a.PushFloat(1.0e17); a.PushFloat(9.999999e-5);
+	char s[256];
+	a.ToString(s, sizeof(s), JSON_COMPACT);
+	SPTest_AssertStrEquals("[3.3999999521443642e38,123456.7890625,10000000272564224.0,99999998430674944.0,9.9999990197829902e-5]", s);
+	a.ToString(s, sizeof(s), JSON_COMPACT | JSON_REAL_PRECISION(3));
+	SPTest_AssertStrEquals("[3.4e38,1.23e5,1e16,1e17,0.0001]", s);
+}
+
+public void Test_FilesFormsAndClient()
+{
+	HTTPRequest r = new HTTPRequest("https://x/file");
+	r.DownloadFile("data/out.txt", OnFile, 1);
+	RIPExtFake_Respond(HTTPStatus_OK, "hello");
+	SPTest_AssertEquals(200, g_FileStatus);
+	char s[128];
+	SPTest_Assert(RIPExtFake_GetFile("data/out.txt", s, sizeof(s)));
+	SPTest_AssertStrEquals("hello", s);
+	RIPExtFake_GetRequestHeader(-1, "accept", s, sizeof(s));
+	SPTest_AssertStrEquals("*/*", s);
+
+	RIPExtFake_SetFile("up.bin", "payload");
+	r = new HTTPRequest("https://x/up");
+	r.UploadFile("up.bin", OnFile);
+	RIPExtFake_GetRequestMethod(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("PUT", s);
+	RIPExtFake_GetRequestBody(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("payload", s);
+	RIPExtFake_RespondError("Could not resolve host");
+	SPTest_AssertEquals(0, g_FileStatus);
+	SPTest_AssertStrEquals("Could not resolve host", g_FileError);
+
+	r = new HTTPRequest("https://x/form");
+	r.AppendFormParam("a", "1 2");
+	r.AppendFormParam("b", "%s", "x/y");
+	r.PostForm(OnUser);
+	RIPExtFake_GetRequestBody(-1, s, sizeof(s));
+	SPTest_AssertStrEquals("a=1%202&b=x%2Fy", s);
+	RIPExtFake_GetRequestHeader(-1, "Content-Type", s, sizeof(s));
+	SPTest_AssertStrEquals("application/x-www-form-urlencoded", s);
+	RIPExtFake_Respond(HTTPStatus_NoContent);
+
+	HTTPClient c = new HTTPClient("https://api");
+	c.SetHeader("Token", "t");
+	c.Get("users/1", OnUser);
+	RIPExtFake_AssertRequested("GET", "https://api/users/1");
+	RIPExtFake_GetRequestHeader(-1, "token", s, sizeof(s));
+	SPTest_AssertStrEquals("t", s);
+	RIPExtFake_Respond(HTTPStatus_OK, "{\"name\": \"C\"}", "X-Rate: 5\nContent-Type: application/json");
+	SPTest_AssertStrEquals("C", g_Name);
+	delete c;
+
+	JSONObject o = new JSONObject();
+	o.SetString("k", "v");
+	SPTest_Assert(o.ToFile("cfg.json", JSON_COMPACT));
+	RIPExtFake_GetFile("cfg.json", s, sizeof(s));
+	SPTest_AssertStrEquals("{\"k\":\"v\"}", s);
+	JSONObject back = JSONObject.FromFile("cfg.json");
+	back.GetString("k", s, sizeof(s));
+	SPTest_AssertStrEquals("v", s);
+	SPTest_AssertEquals(4, RIPExtFake_RequestCount());
+	SPTest_AssertEquals(0, RIPExtFake_WaitingCount());
+}
+
+public void Test_Error_BadEscape() { JSONObject.FromString("{\"a\": \"\\q\"}"); }
+public void Test_Error_LoneSurrogate() { JSONObject.FromString("[\"\\udc00\"]"); }
+public void Test_Error_BigInt() { JSONArray.FromString("[9223372036854775808]"); }
+public void Test_Error_Newline() { JSONArray.FromString("[\n1,\n\"a\nb\"]"); }
+public void Test_Error_Leading0() { JSONArray.FromString("[01]"); }
+public void Test_Error_Word() { JSONArray.FromString("[nul]"); }
+public void Test_Error_NotObject() { JSONArray.FromString("1"); }
+public void Test_Error_Response()
+{
+	HTTPRequest r = new HTTPRequest("https://x");
+	r.Get(OnUser);
+	RIPExtFake_Respond(HTTPStatus_OK, "<html>");
+}
+`, `{"includes": [
+	"https://raw.githubusercontent.com/ErikMinekus/sm-ripext/main/pawn/scripting/include/ripext.inc",
+	"https://raw.githubusercontent.com/ErikMinekus/sm-ripext/main/pawn/scripting/include/ripext/json.inc",
+	"https://raw.githubusercontent.com/ErikMinekus/sm-ripext/main/pawn/scripting/include/ripext/http.inc"
+]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_Syntax":        "Invalid JSON in line 1, column 7: unexpected token near '}'",
+		"Test_Error_Empty":         "Invalid JSON in line 1, column 0: '[' or '{' expected near end of file",
+		"Test_Error_Trailing":      "Invalid JSON in line 1, column 5: end of file expected near 'x'",
+		"Test_Error_Missing":       "Could not retrieve value for key 'nope'",
+		"Test_Error_BadEscape":     "invalid escape near '\"\\q'",
+		"Test_Error_LoneSurrogate": "invalid Unicode '\\uDC00'",
+		"Test_Error_BigInt":        "too big integer near '9223372036854775808'",
+		"Test_Error_Newline":       "Invalid JSON in line 3, column 2: unexpected newline near '\"a'",
+		"Test_Error_Leading0":      "invalid token near '0'",
+		"Test_Error_Word":          "invalid token near 'nul'",
+		"Test_Error_NotObject":     "'[' or '{' expected near '1'",
+		"Test_Error_Response":      "'[' or '{' expected near '<'",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
 func TestTestNatives_SetClientStateAndEntityNetClasses(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>

@@ -27,9 +27,12 @@ Every pull request runs these on Linux, Windows and macOS. Run them before you p
 go build ./...
 go test ./...
 go vet ./...
-gofmt -l -s .                                                                         # must print nothing
+gofmt -l -s cmd internal pkg                                                          # must print nothing
 go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./...   # must print nothing
 ```
+
+Changes to the VS Code extension in [`editors/vscode`](editors/vscode) run its own checks; see its
+[README](editors/vscode/README.md#developing).
 
 ## Conventions
 

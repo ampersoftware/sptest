@@ -14,11 +14,21 @@ SourcePawn (`Test_` functions using `sptest.inc`) or Go. Module `github.com/ampe
 go build ./...
 go test ./...                                         # all tests (first run downloads the SourceMod 1.12 toolchain)
 go test ./pkg/vm/ -run '^TestInterpreter_<Behaviour>$'
-gofmt -l -s .                                         # must print nothing; fix with gofmt -w -s .
+gofmt -l -s cmd internal pkg                          # must print nothing; fix with gofmt -w -s cmd internal pkg
 go vet ./...
 go run golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow@latest -strict ./...   # must print nothing
 go run ./cmd/sptest test path/to/plugin_test.sp     # run SourcePawn tests
 go run ./cmd/sptest fetch 1.12                        # fetch the toolchain into the cache
+```
+
+The VS Code extension in `editors/vscode` (TypeScript, run from that directory):
+
+```shell
+npm ci
+npm test                    # unit tests of the modules that do not need VS Code
+npm run test:integration    # builds sptest, starts VS Code on test-integration/fixture and runs suite.ts
+npm run lint && npm run format:check
+npm run package             # sptest-<version>.vsix
 ```
 
 Tests that compile plugins need the toolchain: it is cached under the user cache directory (`SPTEST_CACHE` overrides
@@ -47,6 +57,11 @@ it), so only the first run needs network access.
 - `pkg/sptest` � compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,
   and runs each `Test_` function on a fresh server (`suite`, which also adds up coverage of the plugin's own files); `test_natives` implements `sptest.inc`. `Load` and
   `Plugin` are the Go test API.
+- `editors/vscode` — the VS Code extension. It runs `sptest test --json` (one process per test file) and reads the
+  events `internal/cli/commands/test_event.go` documents; `src/events.ts` mirrors them, so change both together. Its
+  `go.mod` keeps it out of the Go module, and the project rules below are for the Go code: the extension follows its
+  ESLint and Prettier config. `discovery.ts`, `events.ts`, `command.ts` and `collector.ts` must not import `vscode`, so
+  `npm test` can run them under plain Node.
 - `internal/console`, `internal/cli` � the CLI, after nodex-agent's console package: cobra + fang commands built with
   `console.NewCommand(name, handler)`, Laravel-style `Components` for output, one `NewXCommand()` per file in
   `internal/cli/commands`, `cmd/sptest/main.go` only calls `cli.NewApplication(Version)`.

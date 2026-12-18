@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ampersoftware/sptest/internal/toolchain"
 )
 
 // writeSource writes a SourcePawn file holding source into a new directory,
@@ -34,4 +36,34 @@ func (r *recordingT) Helper() {}
 
 func (r *recordingT) Errorf(format string, args ...any) {
 	r.errors = append(r.errors, fmt.Sprintf(format, args...))
+}
+
+// writeFiles writes each file, by its slash-separated path, into a new
+// directory and returns the directory.
+func writeFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// compilePlugin compiles the source at src into out with the default
+// SourceMod compiler.
+func compilePlugin(t *testing.T, src, out string) {
+	t.Helper()
+	tc, err := toolchain.Fetch(DefaultVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tc.Compile(src, out); err != nil {
+		t.Fatal(err)
+	}
 }

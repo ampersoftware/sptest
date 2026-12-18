@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -187,8 +188,37 @@ func WithNative(name string, fn vm.NativeFunc) Option {
 	}
 }
 
-// WriteInclude writes sptest.inc and the extension fakes (sptest/*.inc) into
-// dir, so editors and spcomp outside sptest can resolve #include <sptest>.
-func WriteInclude(dir string) error {
-	return newConfig().writeInclude(dir)
+// WriteInclude writes sptest.inc and the extension fakes named (such as
+// "tf2items", written as sptest/tf2items.inc) into dir, so editors and spcomp
+// outside sptest can resolve #include <sptest> and #include <sptest/...>.
+// A name Fakes does not list fails with ErrUnknownFake.
+func WriteInclude(dir string, fakes ...string) error {
+	return newConfig().writeInclude(dir, fakes)
+}
+
+// Fakes returns the names of the extension fakes sptest has, such as
+// "tf2items", sorted.
+func Fakes() []string {
+	names, err := newConfig().fakeNames()
+	if err != nil {
+		panic(err) // the fakes are embedded, so reading them cannot fail
+	}
+	return names
+}
+
+// DetectFakes returns the fakes (see Fakes) whose include a .sp or .inc file
+// under root includes, such as "tf2items" for #include <tf2items>, sorted.
+// Hidden directories, node_modules and the skip directories are left out;
+// skip the directory the fakes are written to, since the fakes include what
+// they stand in for.
+func DetectFakes(root string, skip ...string) ([]string, error) {
+	abs := make([]string, 0, len(skip))
+	for _, dir := range skip {
+		path, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		abs = append(abs, path)
+	}
+	return newIncludeScanner(Fakes(), abs).scan(root)
 }

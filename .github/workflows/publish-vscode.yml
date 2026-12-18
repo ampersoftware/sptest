@@ -1,0 +1,92 @@
+# Publishes the VS Code extension when a vscode-v* tag is pushed, such as vscode-v0.1.0 for version 0.1.0 in
+# editors/vscode/package.json. It packages the extension, publishes it to the Visual Studio Marketplace and Open VSX
+# when their tokens are set (VSCE_PAT, OVSX_PAT), and creates a GitHub release with the .vsix that is never marked
+# latest, so sptest's own releases stay the latest.
+name: Publish VS Code Extension
+
+on:
+  push:
+    tags: [ 'vscode-v*' ]
+
+concurrency:
+  group: publish-vscode
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/vscode-extension.yml
+
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: checks
+
+    permissions:
+      contents: write
+
+    name: Publish
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the tag matches package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "vscode-v$VERSION" ]; then
+            echo "::error::tag $TAG does not match version $VERSION in editors/vscode/package.json (want vscode-v$VERSION)"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Package
+        run: npm run package -- --out "sptest-$VERSION.vsix"
+
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::warning::VSCE_PAT is not set, so the extension was not published to the Visual Studio Marketplace"
+            exit 0
+          fi
+          npx vsce publish --packagePath "sptest-$VERSION.vsix"
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::warning::OVSX_PAT is not set, so the extension was not published to Open VSX"
+            exit 0
+          fi
+          npx --yes ovsx publish "sptest-$VERSION.vsix" --pat "$OVSX_PAT"
+
+      # Created with GITHUB_TOKEN, so it does not start publish.yml or update-changelog.yml.
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "sptest-$VERSION.vsix" \
+            --title "VS Code extension $VERSION" \
+            --notes "The sptest VS Code extension, version $VERSION. See [its changelog](https://github.com/${{ github.repository }}/blob/$TAG/editors/vscode/CHANGELOG.md)." \
+            --latest=false

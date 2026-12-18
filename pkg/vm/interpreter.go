@@ -133,18 +133,12 @@ func (in *interpreter) run(function int32) int32 {
 		case opLOAD_I:
 			pri = mem.load(pri)
 		case opLODB_I:
-			width := operand()
-			value := mem.load(pri)
-			switch width {
-			case 1:
-				value &= 0xff
-			case 2:
-				value &= 0xffff
-			case 4:
+			switch width := operand(); width {
+			case 1, 2, 4:
+				pri = mem.loadWidth(pri, width)
 			default:
 				in.fail("invalid lodb.i width %d", width)
 			}
-			pri = value
 		case opLOAD_BOTH:
 			priAddress, altAddress := operand(), operand()
 			pri, alt = mem.load(priAddress), mem.load(altAddress)

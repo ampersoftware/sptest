@@ -51,7 +51,9 @@ it), so only the first run needs network access.
 - `internal/keyvalues` � Valve KeyValues parser (gamedata, configs).
 - `pkg/sourcemod` � the fake server. `server` holds the game state (entities, clients, convars, timers, events,
   commands, handles, the fake address space, detours and the log of recorded calls) and drives the plugin through its
-  forwards; each `*_natives` struct binds one area of natives to it. Natives whose effect lives outside the server
+  forwards; each `*_natives` struct binds one area of natives to it. `game` is the game the server runs as
+  (`WithGame`, TF2 by default): engine version, gamedata blocks, tick rate and which game extension's natives
+  (`tf2_natives`, `cstrike_natives`) are bound. Natives whose effect lives outside the server
   (SDKCall, ClientCommand, TF2 extension natives) `record` a rendered call that `Calls()` returns. Natives it does not
   model stay unbound on purpose, so plugins fail naming them rather than getting invented answers.
 - `pkg/sptest` � compiles test files with `include/sptest.inc` (embedded) on the include path, reads `sptest.json`,

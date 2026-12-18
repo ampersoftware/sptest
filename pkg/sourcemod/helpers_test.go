@@ -1,6 +1,7 @@
 package sourcemod
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -59,5 +60,48 @@ public void OnPluginStart() { Show("%s has %d", "sentry", 3); }
 
 	if got != "sentry has 3" {
 		t.Errorf("Format() = %q, want %q", got, "sentry has 3")
+	}
+}
+
+func TestWithGame_RunsTheGame(t *testing.T) {
+	s := loadServer(t, ``, WithGame("CSGO"))
+
+	if s.Game() != "csgo" || s.TickInterval() != 0.015625 {
+		t.Errorf("Game() = %q, TickInterval() = %v; want csgo, 0.015625", s.Game(), s.TickInterval())
+	}
+	if want := "./srcds_linux -game csgo -console +maxplayers 24 +map unknown"; s.CommandLine() != want {
+		t.Errorf("CommandLine() = %q, want %q", s.CommandLine(), want)
+	}
+}
+
+func TestWithGame_KeepsACommandLineSetBeforeIt(t *testing.T) {
+	s := loadServer(t, ``, WithCommandLine("srcds -tickrate 128"), WithGame("cstrike"))
+
+	if s.CommandLine() != "srcds -tickrate 128" {
+		t.Errorf("CommandLine() = %q, want the one WithCommandLine set", s.CommandLine())
+	}
+}
+
+func TestLoad_FailsForAnUnknownGame(t *testing.T) {
+	image := loadServer(t, ``).plugin.Image()
+
+	if _, err := Load(image, WithGame("quake")); !errors.Is(err, ErrUnknownGame) {
+		t.Errorf("Load() = %v, want ErrUnknownGame", err)
+	}
+	if _, err := Load(image, WithGame("quake"), WithGame("tf")); err != nil {
+		t.Errorf("Load() with a later known game = %v, want nil", err)
+	}
+}
+
+func TestGames_ListsEveryGameSorted(t *testing.T) {
+	got := Games()
+
+	if !slices.IsSorted(got) || len(got) != len(games) {
+		t.Errorf("Games() = %q, want every game folder, sorted", got)
+	}
+	for _, folder := range []string{"tf", "cstrike", "csgo", "dod", "hl2mp", "left4dead", "left4dead2"} {
+		if !slices.Contains(got, folder) {
+			t.Errorf("Games() = %q, missing %s", got, folder)
+		}
 	}
 }

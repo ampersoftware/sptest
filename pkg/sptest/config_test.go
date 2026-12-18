@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 )
 
 func TestConfig_ReadsTheNearestConfigFileAboveTheSource(t *testing.T) {
@@ -39,6 +41,41 @@ func TestConfig_ReadsTheNearestConfigFileAboveTheSource(t *testing.T) {
 	}
 	if len(c.includeURLs) != 1 || len(c.conVars) != 1 || c.conVars[0] != [2]string{"tf_bot_quota", "0"} {
 		t.Errorf("includeURLs, conVars = %q, %q", c.includeURLs, c.conVars)
+	}
+}
+
+func TestConfig_TakesTheGameFromTheFileThenTheEnvironmentThenOptions(t *testing.T) {
+	path := writeSource(t, "", `{"game": "cstrike"}`)
+	cases := []struct {
+		env  string
+		opts []Option
+		want string
+	}{
+		{"", nil, "cstrike"},
+		{"csgo", nil, "csgo"},
+		{"csgo", []Option{WithGame("left4dead2")}, "left4dead2"},
+	}
+	for _, c := range cases {
+		t.Setenv(GameEnv, c.env)
+		cfg := newConfig()
+
+		if err := cfg.setup(path, c.opts); err != nil {
+			t.Fatalf("setup() = %v", err)
+		}
+
+		if cfg.game != c.want {
+			t.Errorf("%s=%q: game = %q, want %q", GameEnv, c.env, cfg.game, c.want)
+		}
+	}
+}
+
+func TestConfig_RejectsAnUnknownGame(t *testing.T) {
+	path := writeSource(t, "", `{"game": "quake"}`)
+
+	err := newConfig().setup(path, nil)
+
+	if !errors.Is(err, sourcemod.ErrUnknownGame) {
+		t.Errorf("setup() = %v, want sourcemod.ErrUnknownGame", err)
 	}
 }
 

@@ -166,6 +166,40 @@ public void Test_FailsOnABrokenConfig()
 
 Keep per-test fixture roots under a test fixtures directory rather than editing the real config.
 
+## Games
+
+The server runs as TF2 unless `"game"` in `sptest.json`, the `SPTEST_GAME` environment variable or `--game` (in that
+order, the last winning; `sptest.WithGame` in Go) names another game folder: `cstrike`, `csgo`, `dod`, `hl2mp`,
+`left4dead`, `left4dead2`, `nucleardawn`, `contagion`, `swarm`, `portal2`, `insurgency`, `doi`, `bms`, `berimbau`,
+`pvkii` or `vietnam`. The game decides:
+
+- what `GetEngineVersion`, `GuessSDKVersion`, `GetGameFolderName` and `GetGameDescription` report;
+- which gamedata `Games` blocks apply: `#default`, the block named after the folder or description, and `#default`
+  sections after a `#supported` block that names the game or its engine;
+- the tick rate (`GetTickInterval`, timers, `Advance`): 66.67 on Source 2009 games, 64 on CS:GO, Insurgency and Day of
+  Infamy, 30 on the Left 4 Dead branch;
+- which game extension runs: TF2 Tools (`tf2.inc`) only on `tf`, CS Tools (`cstrike.inc`) on `cstrike` and `csgo`. A
+  plugin that requires the other game's extension fails to load, as on a real server; with it optional, its natives
+  are unbound and `GetFeatureStatus` reports them unavailable.
+
+To check a plugin works on every game it supports, run the same tests once per game in CI:
+
+```yaml
+strategy:
+  matrix:
+    game: [tf, cstrike, csgo]
+steps:
+  - run: sptest test scripting --game ${{ matrix.game }}
+```
+
+A test that only makes sense on some games checks `GetEngineVersion()` and calls `SPTest_Skip`.
+
+The CS Tools natives record what they do (`CS_RespawnPlayer(1)`, `CS_SwitchTeam(1, 3)`, `CS_TerminateRound(5, 7)`,
+`CS_DropWeapon(1, 34, false)`, `CS_UpdateClientModel(1)`). `CS_TerminateRound` and `CS_DropWeapon` run
+`CS_OnTerminateRound` / `CS_OnCSWeaponDrop` first unless `blockhook` is set. Clan tags, team scores, MVPs and (CS:GO
+only, as in SourceMod) contribution scores and assists are kept for the getters. The weapon ID and price natives
+need the game's weapon data and stay unbound: stub them.
+
 ## Clients and teams (TF2)
 
 ```sourcepawn

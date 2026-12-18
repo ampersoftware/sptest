@@ -436,8 +436,9 @@ func (n *entityNatives) dropWeapon(c vm.Call) int32 {
 	return 0
 }
 
-// GetEntityFlags(int entity) reads m_fFlags; TF2's flags are SourceMod's, so
-// nothing is mapped.
+// GetEntityFlags(int entity) reads m_fFlags. The fake keeps SourceMod's
+// ENTFLAG bits there rather than the game's FL_ bits, so on every game there
+// is nothing to translate.
 func (n *entityNatives) getEntityFlags(c vm.Call) int32 {
 	flags, _ := n.entity(c, 1).props[flagsProp].(int32)
 	return flags

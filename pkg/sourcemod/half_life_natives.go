@@ -12,14 +12,6 @@ import (
 )
 
 const (
-	// engineTF2 is Engine_TF2, the engine the fake server runs.
-	engineTF2 int32 = 17
-	// sdkEpisode2Valve is SOURCE_SDK_EPISODE2VALVE, TF2's SDK.
-	sdkEpisode2Valve int32 = 35
-	// gameFolder and gameDescription name the game the fake server runs.
-	gameFolder      = "tf"
-	gameDescription = "Team Fortress"
-
 	// serverAccountID is the Steam account of the fake game server, and
 	// serverSteamID64Base the SteamID64 of game server account 0 in the
 	// public universe.
@@ -88,29 +80,29 @@ func (n *halfLifeNatives) bindings() map[string]vm.NativeFunc {
 }
 
 // GetEngineVersion()
-func (n *halfLifeNatives) getEngineVersion(c vm.Call) int32 { return engineTF2 }
+func (n *halfLifeNatives) getEngineVersion(c vm.Call) int32 { return n.s.game.engine }
 
 // GuessSDKVersion()
-func (n *halfLifeNatives) guessSDKVersion(c vm.Call) int32 { return sdkEpisode2Valve }
+func (n *halfLifeNatives) guessSDKVersion(c vm.Call) int32 { return n.s.game.sdk }
 
 // IsDedicatedServer()
 func (n *halfLifeNatives) isDedicatedServer(c vm.Call) int32 { return 1 }
 
 // GetGameFolderName(char[] buffer, int maxlength)
 func (n *halfLifeNatives) getGameFolderName(c vm.Call) int32 {
-	return c.SetString(1, c.Arg(2), gameFolder)
+	return c.SetString(1, c.Arg(2), n.s.game.folder)
 }
 
 // GetGameDescription(char[] buffer, int maxlength, bool original=false)
 func (n *halfLifeNatives) getGameDescription(c vm.Call) int32 {
-	return c.SetString(1, c.Arg(2), gameDescription)
+	return c.SetString(1, c.Arg(2), n.s.game.description)
 }
 
 // GetGameTickCount() counts the frames since the server started.
 func (n *halfLifeNatives) getGameTickCount(c vm.Call) int32 { return int32(n.s.frames) }
 
 // GetGameFrameTime()
-func (n *halfLifeNatives) getGameFrameTime(c vm.Call) int32 { return vm.Float(TickInterval) }
+func (n *halfLifeNatives) getGameFrameTime(c vm.Call) int32 { return vm.Float(n.s.game.tickInterval) }
 
 // GetServerAuthId(AuthIdType authType, char[] auth, int maxlen) gives the
 // fake server's own Steam ID, a game server account.

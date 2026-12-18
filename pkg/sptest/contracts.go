@@ -36,11 +36,17 @@ const (
 	//	  "includeDirs": ["scripting/include"],
 	//	  "gameRoot": ".",
 	//	  "map": "ctf_2fort",
+	//	  "game": "tf",
 	//	  "convars": {"tf_bot_quota": "0"}
 	//	}
 	//
-	// Relative paths are relative to the file. Options passed in code apply after it.
+	// Relative paths are relative to the file. GameEnv and options passed in
+	// code apply after it.
 	ConfigFile = "sptest.json"
+	// GameEnv is the environment variable that sets the game the server runs,
+	// such as "csgo", over sptest.json's "game": a CI matrix can run the same
+	// tests once per game. WithGame (and sptest test --game) apply after it.
+	GameEnv = "SPTEST_GAME"
 )
 
 // Option configures Load.

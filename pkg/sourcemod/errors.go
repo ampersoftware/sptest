@@ -17,6 +17,8 @@ var (
 	ErrNoClient = errors.New("sourcemod: no client in slot")
 	// ErrNoEntity is returned when an entity index is not a live entity.
 	ErrNoEntity = errors.New("sourcemod: no such entity")
+	// ErrUnknownGame is returned by Load when WithGame names a game the server cannot run.
+	ErrUnknownGame = errors.New("sourcemod: unknown game")
 	// ErrNoDetour is returned when the plugin has not created a detour of a function.
 	ErrNoDetour = errors.New("sourcemod: no detour of function")
 )

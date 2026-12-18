@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ampersoftware/sptest/internal/console"
+	"github.com/ampersoftware/sptest/pkg/sourcemod"
 	"github.com/ampersoftware/sptest/pkg/sptest"
 )
 
@@ -22,6 +23,7 @@ func NewTestCommand() console.Command {
 		version  string
 		includes []string
 		gameRoot string
+		game     string
 		filter   string
 		run      string
 		list     bool
@@ -39,6 +41,9 @@ func NewTestCommand() console.Command {
 		}
 		if gameRoot != "" {
 			opts = append(opts, sptest.WithGameRoot(gameRoot))
+		}
+		if game != "" {
+			opts = append(opts, sptest.WithGame(game))
 		}
 
 		selected, err := testSelector(filter, run)
@@ -148,6 +153,8 @@ func NewTestCommand() console.Command {
 		StringFlag(&version, "sm", "", "SourceMod version to compile with (default from sptest.json, else "+sptest.DefaultVersion+").").
 		StringSliceFlag(&includes, "include", nil, "URL of a third-party .inc to download onto the include path (repeatable).").
 		StringFlag(&gameRoot, "game-root", "", "Directory standing in for addons/sourcemod (gamedata/, configs/).").
+		StringFlag(&game, "game", "", "Game folder of the game to run as: "+strings.Join(sourcemod.Games(), ", ")+
+			" (default from "+sptest.GameEnv+", then sptest.json, else "+sourcemod.DefaultGame+").").
 		StringFlag(&filter, "filter", "", "Only run tests whose name contains this text.").
 		StringFlag(&run, "run", "", "Only run tests whose name matches this regular expression, such as '^Test_Spawns$'.").
 		BoolFlagP(&list, "list", "", false, "List the tests that would run instead of running them.").

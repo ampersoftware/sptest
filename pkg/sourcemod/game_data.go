@@ -10,32 +10,74 @@ import (
 // gameDataSections are the sections of a gamedata file the fake reads.
 var gameDataSections = []string{"Functions", "Signatures", "Offsets", "Addresses", "Keys"}
 
-func newGameData(file string, root *keyvalues.Node) *gameData {
-	g := &gameData{file: file, entries: map[string]map[string]*keyvalues.Node{}}
+func newGameData(file string, root *keyvalues.Node, g *game) *gameData {
+	data := &gameData{file: file, game: g, entries: map[string]map[string]*keyvalues.Node{}}
 	for _, section := range gameDataSections {
-		g.entries[strings.ToLower(section)] = map[string]*keyvalues.Node{}
+		data.entries[strings.ToLower(section)] = map[string]*keyvalues.Node{}
 	}
 	if games := root.Child("Games"); games != nil {
-		for _, game := range games.Children {
-			for _, section := range game.Children {
-				entries, ok := g.entries[strings.ToLower(section.Key)]
-				if !ok {
-					continue
-				}
-				for _, entry := range section.Children {
-					entries[entry.Key] = entry
-				}
+		for _, block := range games.Children {
+			data.read(block)
+		}
+	}
+	return data
+}
+
+// gameData is a loaded gamedata file: the entries of the Games blocks that
+// apply to the server's game ("*", "#default" and the block named after the
+// game's folder or description), later blocks winning, as SourceMod reads them.
+type gameData struct {
+	file    string
+	game    *game
+	entries map[string]map[string]*keyvalues.Node // section (lower-cased) → entry name → entry
+}
+
+// read merges the entries of a Games block if it applies to the game. In
+// "#default", a "#supported" section decides whether the sections after it
+// are read.
+func (g *gameData) read(block *keyvalues.Node) {
+	if block.Key != "*" && block.Key != "#default" && !g.game.matchesGame(block.Key) {
+		return
+	}
+	reading := true
+	for _, section := range block.Children {
+		if section.Key == "#supported" && block.Key == "#default" {
+			reading = g.supported(section)
+			continue
+		}
+		entries, ok := g.entries[strings.ToLower(section.Key)]
+		if !reading || !ok {
+			continue
+		}
+		for _, entry := range section.Children {
+			entries[entry.Key] = entry
+		}
+	}
+}
+
+// supported reports whether a "#supported" section's "game" and "engine"
+// keys name the game, the way SourceMod's CGameConfig decides it: a key can
+// turn reading on but never off, and a section with neither key leaves it off.
+func (g *gameData) supported(section *keyvalues.Node) bool {
+	reading := false
+	hadGame, matchedGame, hadEngine, matchedEngine := false, false, false, false
+	for _, key := range section.Children {
+		switch key.Key {
+		case "game":
+			hadGame = true
+			matchedGame = matchedGame || g.game.matchesGame(key.Value)
+			if matchedGame && (!hadEngine || matchedEngine) {
+				reading = true
+			}
+		case "engine":
+			hadEngine = true
+			matchedEngine = matchedEngine || g.game.matchesEngine(key.Value)
+			if matchedEngine && (!hadGame || matchedGame) {
+				reading = true
 			}
 		}
 	}
-	return g
-}
-
-// gameData is a loaded gamedata file. Entries from every game block
-// ("#default", "tf", ...) are merged, later blocks winning.
-type gameData struct {
-	file    string
-	entries map[string]map[string]*keyvalues.Node // section (lower-cased) → entry name → entry
+	return reading
 }
 
 // entry returns the entry called name in section, or nil.

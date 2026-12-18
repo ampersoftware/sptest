@@ -142,6 +142,17 @@ func WithGameRoot(dir string) Option {
 	}
 }
 
+// WithGame makes the server run the game whose game folder is folder, such as
+// "tf" (the default), "cstrike" or "csgo"; sourcemod.Games lists them. The
+// game decides what GetEngineVersion, GetGameFolderName and
+// GetGameDescription report, which gamedata blocks apply, the tick rate, and
+// whether TF2 Tools or CS Tools is loaded.
+func WithGame(folder string) Option {
+	return func(c *config) {
+		c.game = folder
+	}
+}
+
 // WithMap sets the map the server starts on.
 func WithMap(name string) Option {
 	return func(c *config) {

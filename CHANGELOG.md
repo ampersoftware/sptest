@@ -5,7 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/ampersoftware/sptest/commits/main/compare/v0.0.3...HEAD)
+## [Unreleased](https://github.com/ampersoftware/sptest/commits/main/compare/v0.0.4...HEAD)
+
+## [v0.0.4](https://github.com/ampersoftware/sptest/commits/main/compare/v0.0.3...v0.0.4) - 2026-12-21
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+### What's Changed
+
+* The testing skill pins third-party includes and leaves installing sptest to the user by @moonlydays in https://github.com/ampersoftware/sptest/pull/14
+* Assert messages to clients by destination, apart from the console output by @moonlydays in https://github.com/ampersoftware/sptest/pull/15
+* Tests can give clients admin flags by @moonlydays in https://github.com/ampersoftware/sptest/pull/16
+* Add a Socket extension fake by @moonlydays in https://github.com/ampersoftware/sptest/pull/17
+
+**Full Changelog**: https://github.com/ampersoftware/sptest/compare/v0.0.3...v0.0.4
 
 ## [v0.0.3](https://github.com/ampersoftware/sptest/commits/main/compare/v0.0.2...v0.0.3) - 2026-12-18
 

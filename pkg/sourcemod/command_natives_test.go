@@ -79,9 +79,11 @@ public Action OnEcho(int client, int args)
 		t.Fatal(err)
 	}
 
-	want := []string{"sm_echo 2 two words|two words three", "[console #1] sm_echo 1 one|one"}
-	if got := s.Output(); !slices.Equal(got, want) {
+	if got, want := s.Output(), []string{"sm_echo 2 two words|two words three"}; !slices.Equal(got, want) {
 		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got, want := messages(s), []string{"console #1: sm_echo 1 one|one"}; !slices.Equal(got, want) {
+		t.Errorf("Messages() = %q, want %q", got, want)
 	}
 }
 
@@ -143,8 +145,10 @@ public Action OnReload(int client, int args) { ReplyToCommand(client, "reloaded"
 		t.Fatal(err)
 	}
 
-	want := []string{"[console #1] [SM] You do not have access to this command.", "reloaded"}
-	if got := s.Output(); !slices.Equal(got, want) {
+	if got, want := messages(s), []string{"console #1: [SM] You do not have access to this command."}; !slices.Equal(got, want) {
+		t.Errorf("Messages() = %q, want %q", got, want)
+	}
+	if got, want := s.Output(), []string{"reloaded"}; !slices.Equal(got, want) {
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }
@@ -219,8 +223,8 @@ public Action OnHi(int client, int args)
 		t.Fatal(err)
 	}
 
-	if got, want := s.Output(), []string{"[chat #1] hi 0"}; !slices.Equal(got, want) {
-		t.Errorf("Output() = %q, want %q", got, want)
+	if got, want := messages(s), []string{"chat #1: hi 0"}; !slices.Equal(got, want) {
+		t.Errorf("Messages() = %q, want %q", got, want)
 	}
 }
 
@@ -281,14 +285,17 @@ public void OnClientSayCommand_Post(int client, const char[] command, const char
 	}
 
 	want := []string{
-		"say say [!hello world] 1", "[chat #1] hello world 1", "post [!hello world] 0",
-		"say say_team [/hello] 1", "[chat #1] hello  1",
+		"say say [!hello world] 1", "post [!hello world] 0",
+		"say say_team [/hello] 1",
 		"say say [hi there] 0", "post [hi there] 0",
 		"say say [blocked] 0",
 		"say say [!unknown] 0", "post [!unknown] 0",
 	}
 	if got := s.Output(); !slices.Equal(got, want) {
 		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got, wantOutput := messages(s), []string{"chat #1: hello world 1", "chat #1: hello  1"}; !slices.Equal(got, wantOutput) {
+		t.Errorf("Messages() = %q, want %q", got, wantOutput)
 	}
 }
 

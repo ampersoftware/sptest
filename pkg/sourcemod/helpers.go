@@ -127,3 +127,9 @@ func WithSeed(seed uint64) Option {
 func Format(c vm.Call, formatArg int) string {
 	return newFormatter(nil).format(c, formatArg)
 }
+
+// NewMessage returns the message text sent to client on dest, as Messages
+// reports one; tests build them to compare with or render what they expect.
+func NewMessage(client int, dest MessageDest, text string) Message {
+	return newMessage(client, dest, text)
+}

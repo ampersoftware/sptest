@@ -105,3 +105,11 @@ func TestGames_ListsEveryGameSorted(t *testing.T) {
 		}
 	}
 }
+
+func TestNewMessage_BuildsAMessageLikeTheServerRecords(t *testing.T) {
+	m := NewMessage(2, MessageChat, "hi")
+
+	if m.Client != 2 || m.Dest != MessageChat || m.Text != "hi" {
+		t.Errorf("NewMessage() = %+v, want chat #2: hi", m)
+	}
+}

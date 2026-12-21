@@ -46,7 +46,7 @@ func TestCountsKills(t *testing.T) {
 `Plugin` methods: `StartMap`, `Wait`, `RunFrames(n)`, `Advance(seconds)`, `CreateEntity`, `FireEvent(name, fields)`,
 `SetConVar`, `ConnectClient(name, kind)`, `DisconnectClient`, `RunCommand(client, line)`,
 `DamageEntity(victim, attacker, damage)`, `AssertEntityExists`, `AssertEntityDoesntExist`, `AssertEntityCount`,
-`AssertConVar`, `AssertOutputContains`, `AssertFailState`, `AssertEntityInput(entity, input, value)`, `AssertCalled`,
+`AssertConVar`, `AssertOutputContains`, `AssertMessage(client, dest, text)`/`AssertNoMessage`, `AssertFailState`, `AssertEntityInput(entity, input, value)`, `AssertCalled`,
 `AssertNotCalled`, plus `T()` and `Server()`.
 
 `Server()` (a `sourcemod.Server`) exposes everything else:

@@ -289,7 +289,7 @@ func (n *halfLifeNatives) draw(cl *client, channel int, owner *hudSynchronizer, 
 	}
 	n.hudMessages++
 	cl.hudUsed[channel], cl.hudOwner[channel] = n.hudMessages, owner
-	n.s.message(cl.index, "hud", text)
+	n.s.message(cl.index, MessageHud, text)
 }
 
 // ShowHudText(int client, int channel, const char[] message, any ...) draws

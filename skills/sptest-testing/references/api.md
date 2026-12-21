@@ -78,6 +78,8 @@ or `LoadFromAddress` reads with `StoreToAddress(GetEntityAddress(e) + view_as<Ad
 | `void SPTest_AssertEntityCount(const char[] classname, int count)` | `expected 3 entities "x", found 1` |
 | `void SPTest_AssertConVar(const char[] name, const char[] value)` | `expected convar "x" to be "1", got "0"` / `...but it does not exist` |
 | `void SPTest_AssertOutputContains(const char[] text)` | `expected output containing "x", got [every output line]` |
+| `void SPTest_AssertMessage(int client, MessageDest dest, const char[] text)` | `expected a message like "chat #1: x", the client got [its messages]` |
+| `void SPTest_AssertNoMessage(int client, MessageDest dest, const char[] text = "")` | `expected no message like "chat #1: x", got "chat #1: x y"` |
 | `void SPTest_AssertFailState(const char[] text = "")` | `expected the plugin to call SetFailState, but it did not` / `expected the plugin to fail with "x", got "y"` |
 | `void SPTest_AssertEntityInput(int entity, const char[] input, const char[] value = "")` | `expected entity 34 to receive input SetTime(42), got [...]` — `value` is the `SetVariant*` value before `AcceptEntityInput`; `""` matches any |
 | `void SPTest_AssertCalled(const char[] text)` | `expected a call containing "x", got [every recorded call]` |
@@ -107,9 +109,19 @@ Output lines (`SPTest_AssertOutputContains`):
 | `PrintToServer` | `text` |
 | `LogMessage` | `L text` |
 | `LogError` | `L [ERROR] text` |
-| `PrintToChat` / `PrintHintText` / `PrintCenterText` / `PrintToConsole`, `ReplyToCommand` to a client | `[chat #1] text`, `[hint #1] text`, `[center #1] text`, `[console #1] text` |
-| `ShowHudText` / `ShowSyncHudText` (`ClearSyncHud` draws an empty one) | `[hud #1] text` |
 | `LogToGame` | `L text` |
+| `PrintToConsole(0, ...)`, `ReplyToCommand(0, ...)` | `text` |
+
+Messages to clients are not output lines. Check them with `SPTest_AssertMessage(client, dest, text)` and
+`SPTest_AssertNoMessage(client, dest, text = "")`, where `dest` says where the message went:
+
+| Source | `MessageDest` |
+| --- | --- |
+| `PrintToChat`, `PrintToChatAll`, `ReplyToCommand` to a command run from a chat trigger | `MessageDest_Chat` |
+| `PrintToConsole`, `ReplyToCommand` to a command run from the client's console | `MessageDest_Console` |
+| `PrintCenterText` | `MessageDest_Center` |
+| `PrintHintText` | `MessageDest_Hint` |
+| `ShowHudText` / `ShowSyncHudText` (`ClearSyncHud` draws an empty one) | `MessageDest_Hud` |
 
 Recorded calls (`SPTest_AssertCalled`, `SPTest_AssertNotCalled`, `SPTest_CountCalls`) are rendered as `Name(arg, arg)`: strings quoted,
 floats `%g`, others as numbers, e.g. `ChangeClientTeam(1, 2)`, `ClientCommand(1, "say hi")`, `TF2_RespawnPlayer(3)`,

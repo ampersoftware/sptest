@@ -10,7 +10,7 @@ public void Test_HelloGreetsTheCaller()
 {
     int client = SPTest_ConnectClient("Alice");
     SPTest_RunCommand(client, "sm_hello %s", "world");          // formatted like Format
-    SPTest_AssertOutputContains("[console #1] Hello Alice");    // ReplyToCommand from console → [console #N]
+    SPTest_AssertMessage(client, MessageDest_Console, "Hello Alice");    // ReplyToCommand from the console
 }
 
 public void Test_ServerConsoleCanReload()
@@ -33,7 +33,7 @@ public void Test_BangCommandRepliesInChat()
 {
     int client = SPTest_ConnectClient("Alice");
     SPTest_RunCommand(client, "say !hello");                    // OnClientSayCommand, then sm_hello
-    SPTest_AssertOutputContains("[chat #1] Hello Alice");       // replies to a chat trigger go to chat
+    SPTest_AssertMessage(client, MessageDest_Chat, "Hello Alice");      // replies to a chat trigger go to chat
 }
 
 public void Test_FiltersSwearing()
@@ -139,7 +139,7 @@ public void Test_GreetsInTheClientsLanguage()
     SPTest_SetClientConVar(client, "cl_language", "german");
     SPTest_RunCommand(client, "sm_lang");                    // the plugin QueryClientConVar(client, "cl_language", ...)
     SPTest_Wait();                                           // the answer arrives on the next frame
-    SPTest_AssertOutputContains("[chat #1] Hallo");
+    SPTest_AssertMessage(client, MessageDest_Chat, "Hallo");
 }
 ```
 
@@ -378,8 +378,8 @@ fails to load with its error, which `SPTest_AssertFailState("...")` checks.
 
 ## HUD text and other messages
 
-`ShowHudText`/`ShowSyncHudText` appear in the output as `[hud #N] text` (`ClearSyncHud` draws an empty one), `LogToGame`
-as `L text`. Panels and dialogs are recorded: `SPTest_AssertCalled("ShowVGUIPanel(1, ")`.
+`ShowHudText`/`ShowSyncHudText` are messages on `MessageDest_Hud`, checked with `SPTest_AssertMessage(client,
+MessageDest_Hud, "text")` (`ClearSyncHud` draws an empty one); `LogToGame` is output, as `L text`. Panels and dialogs are recorded: `SPTest_AssertCalled("ShowVGUIPanel(1, ")`.
 
 ## Testing helper functions directly
 

@@ -108,8 +108,16 @@ type Plugin interface {
 	AssertEntityCount(classname string, n int) Plugin
 	// AssertConVar fails the test unless convar name has value.
 	AssertConVar(name, value string) Plugin
-	// AssertOutputContains fails the test unless a line the plugin printed or logged contains text.
+	// AssertOutputContains fails the test unless a line the plugin printed to
+	// the server console or logged contains text. Messages to clients are not
+	// output: assert them with AssertMessage.
 	AssertOutputContains(text string) Plugin
+	// AssertMessage fails the test unless the plugin sent client a message on
+	// dest that contains text.
+	AssertMessage(client int, dest sourcemod.MessageDest, text string) Plugin
+	// AssertNoMessage fails the test if the plugin sent client a message on
+	// dest that contains text, or any message on dest when text is "".
+	AssertNoMessage(client int, dest sourcemod.MessageDest, text string) Plugin
 	// AssertFailState fails the test unless the plugin called SetFailState with a message containing text.
 	AssertFailState(text string) Plugin
 	// AssertEntityInput fails the test unless entity received input with

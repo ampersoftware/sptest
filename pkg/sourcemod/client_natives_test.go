@@ -137,7 +137,7 @@ public void OnClientDisconnect(int client) { PrintToServer("disconnect %d %d", c
 	}
 }
 
-func TestClientNatives_PrintMessagesToClientsIntoTheOutput(t *testing.T) {
+func TestClientNatives_PrintMessagesToClientsAsMessages(t *testing.T) {
 	s := loadServer(t, `
 public void OnPluginStart()
 {
@@ -158,9 +158,12 @@ public void OnPluginStart()
 		t.Fatal(err)
 	}
 
-	want := []string{"[chat #1] hello all", "[chat #2] hello all", "[hint #1] hint", "[center #2] center", "[console #1] console", "server"}
-	if got := s.Output(); !slices.Equal(got, want) {
-		t.Errorf("Output() = %q, want %q", got, want)
+	want := []string{"chat #1: hello all", "chat #2: hello all", "hint #1: hint", "center #2: center", "console #1: console"}
+	if got := messages(s); !slices.Equal(got, want) {
+		t.Errorf("Messages() = %q, want %q", got, want)
+	}
+	if got, wantOutput := s.Output(), []string{"server"}; !slices.Equal(got, wantOutput) {
+		t.Errorf("Output() = %q, want %q", got, wantOutput)
 	}
 }
 

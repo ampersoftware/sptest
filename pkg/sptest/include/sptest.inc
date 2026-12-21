@@ -118,11 +118,33 @@ native void SPTest_AssertEntityCount(const char[] classname, int count);
 native void SPTest_AssertConVar(const char[] name, const char[] value);
 
 /**
- * Fails the test unless a line the plugin printed or logged contains text.
- * Messages to clients are in the output too, as "[chat #1] text" (chat, hint,
- * center, hud or console, then the client index).
+ * Fails the test unless a line the plugin printed to the server console or
+ * logged contains text. Messages to clients are not output: assert them with
+ * SPTest_AssertMessage.
  */
 native void SPTest_AssertOutputContains(const char[] text);
+
+enum MessageDest
+{
+    MessageDest_Chat,    /**< PrintToChat, or a reply to a command run from a chat trigger. */
+    MessageDest_Console, /**< PrintToConsole, or a reply to a command run from the client's console. */
+    MessageDest_Center,  /**< PrintCenterText. */
+    MessageDest_Hint,    /**< PrintHintText. */
+    MessageDest_Hud      /**< ShowHudText, ShowSyncHudText; ClearSyncHud shows an empty one. */
+};
+
+/**
+ * Fails the test unless the plugin sent client a message on dest that
+ * contains text. Replies to the server console (client 0) are output, not
+ * messages: assert them with SPTest_AssertOutputContains.
+ */
+native void SPTest_AssertMessage(int client, MessageDest dest, const char[] text);
+
+/**
+ * Fails the test if the plugin sent client a message on dest that contains
+ * text, or any message on dest when text is "".
+ */
+native void SPTest_AssertNoMessage(int client, MessageDest dest, const char[] text = "");
 
 /**
  * Fails the test unless the plugin called SetFailState with a message

@@ -48,3 +48,20 @@ func TestClient_SlotOfFindsTheSlotAWeaponIsEquippedIn(t *testing.T) {
 		t.Errorf("slotOf(71) = %d, want -1", got)
 	}
 }
+
+func TestClient_HasAccessNeedsEveryFlagUnlessItHasRoot(t *testing.T) {
+	loadServer(t, ``)
+
+	cl := newClient(1, 2, "Alice", ClientHuman, 0, 1, 0)
+	cl.flags = 1<<3 | 1<<4 // ADMFLAG_BAN | ADMFLAG_UNBAN
+
+	for flags, want := range map[int32]bool{0: true, 1 << 3: true, 1<<3 | 1<<4: true, 1<<3 | 1<<5: false, 1 << 14: false} {
+		if got := cl.hasAccess(flags); got != want {
+			t.Errorf("hasAccess(%b) = %t, want %t", flags, got, want)
+		}
+	}
+	cl.flags = adminRoot
+	if !cl.hasAccess(1 << 5) {
+		t.Error("hasAccess() = false for root, want true")
+	}
+}

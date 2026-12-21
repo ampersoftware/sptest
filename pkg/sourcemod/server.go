@@ -622,6 +622,32 @@ func (s *server) SetClientIP(client int, ip string) error {
 	return nil
 }
 
+func (s *server) SetClientFlags(client int, flags int) error {
+	cl := s.clients[client]
+	if cl == nil {
+		return fmt.Errorf("%w: %d", ErrNoClient, client)
+	}
+	cl.flags = int32(flags)
+	return nil
+}
+
+func (s *server) ClientFlags(client int) int {
+	if cl := s.clients[client]; cl != nil {
+		return int(cl.flags)
+	}
+	return 0
+}
+
+// hasAccess reports whether client (0 for the console, which has every
+// flag) has the admin flags something needs.
+func (s *server) hasAccess(client int, flags int32) bool {
+	if client == 0 {
+		return true
+	}
+	cl := s.clients[client]
+	return cl != nil && cl.hasAccess(flags)
+}
+
 func (s *server) ClientIP(client int) string {
 	if cl := s.clients[client]; cl != nil {
 		return cl.ip
@@ -680,7 +706,7 @@ func (s *server) RunCommand(client int, line string) error {
 // runCommand runs a console command line as client: OnClientCommand (for a
 // client), then the command's listeners, then the command the plugin
 // registered. Plugin_Handled or higher from any of them stops the rest.
-// Admin commands are refused to clients, who have no admin flags.
+// Admin commands are refused to clients without the flags they need.
 func (s *server) runCommand(client int, line string) {
 	s.runCommandFrom(client, line, replyToConsole)
 }
@@ -714,7 +740,7 @@ func (s *server) runCommandFrom(client int, line string, source int32) {
 	case !ok && client == 0 && len(s.listeners[name]) == 0:
 		s.print("Unknown command \"" + args[0] + "\"")
 	case !ok:
-	case cmd.adminFlags != 0 && client != 0:
+	case !s.hasAccess(client, cmd.adminFlags):
 		s.reply(client, "[SM] You do not have access to this command.")
 	default:
 		s.call(cmd.callback, int32(client), argc)

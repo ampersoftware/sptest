@@ -1082,6 +1082,9 @@ public void Test_ClientsAndEntities()
 	int client = SPTest_ConnectClient("Alice");
 	SPTest_SetClientConVar(client, "cl_language", "german");
 	SPTest_SetClientIP(client, "10.0.0.1:1234");
+	SPTest_SetClientFlags(client, ADMFLAG_BAN);
+	SPTest_AssertEquals(ADMFLAG_BAN, GetUserFlagBits(client));
+	SPTest_Assert(CheckCommandAccess(client, "sm_ban", ADMFLAG_BAN));
 	QueryClientConVar(client, "cl_language", OnLanguage);
 	SPTest_Wait();
 	SPTest_AssertStrEquals("german", g_Language);

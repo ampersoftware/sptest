@@ -401,3 +401,83 @@ public void Describe(int client)
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
 }
+
+func TestClientNatives_ReadAndChangeAdminFlags(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { RegConsoleCmd("sm_flags", OnFlags); }
+public Action OnFlags(int client, int args)
+{
+	PrintToServer("%d %d", GetUserFlagBits(client), GetUserAdmin(client) == INVALID_ADMIN_ID);
+	SetUserFlagBits(client, ADMFLAG_KICK);
+	AddUserFlags(client, Admin_Ban, Admin_Slay);
+	RemoveUserFlags(client, Admin_Kick);
+	AdminId admin = GetUserAdmin(client);
+	PrintToServer("%d %d %d %d", GetUserFlagBits(client) == (ADMFLAG_BAN | ADMFLAG_SLAY), admin == view_as<AdminId>(client),
+		GetAdminFlags(admin, Access_Effective) == GetUserFlagBits(client), GetAdminFlag(admin, Admin_Kick));
+	return Plugin_Handled;
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, err := s.ConnectClient("Alice", ClientHuman, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = s.RunCommand(client, "sm_flags"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"0 1", "1 1 1 0"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+	if got, want := s.ClientFlags(client), 1<<3|1<<5; got != want {
+		t.Errorf("ClientFlags() = %b, want %b", got, want)
+	}
+}
+
+func TestClientNatives_RejectAdminIdsOfClientsWithoutFlags(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { GetAdminFlags(view_as<AdminId>(1), Access_Effective); }
+`)
+
+	if err := s.Start(); err == nil || !strings.Contains(err.Error(), "Invalid AdminId 1") {
+		t.Errorf("Start() = %v, want an invalid AdminId error", err)
+	}
+}
+
+func TestClientNatives_CheckCommandAccessAgainstTheClientsFlags(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { RegConsoleCmd("sm_access", OnAccess); }
+public Action OnAccess(int client, int args)
+{
+	PrintToServer("%d %d %d", CheckCommandAccess(client, "", 0), CheckCommandAccess(client, "", ADMFLAG_BAN),
+		CheckCommandAccess(client, "", ADMFLAG_BAN | ADMFLAG_KICK));
+	return Plugin_Handled;
+}
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, err := s.ConnectClient("Alice", ClientHuman, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, flags := range []int{0, 1 << 3, 1 << 14} {
+		if err = s.SetClientFlags(client, flags); err != nil {
+			t.Fatal(err)
+		}
+		if err = s.RunCommand(client, "sm_access"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = s.RunCommand(0, "sm_access"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := s.Output(), []string{"1 0 0", "1 1 0", "1 1 1", "1 1 1"}; !slices.Equal(got, want) {
+		t.Errorf("Output() = %q, want %q", got, want)
+	}
+}

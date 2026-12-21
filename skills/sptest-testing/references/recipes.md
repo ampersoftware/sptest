@@ -21,8 +21,10 @@ public void Test_ServerConsoleCanReload()
 ```
 
 `SPTest_RunCommand` runs `OnClientCommand`, then the command's listeners (`AddCommandListener`), then the registered
-command; `Plugin_Handled` from any of them stops the rest. Clients have no admin flags, so admin commands reply
-`[SM] You do not have access to this command.`; run them as the console (client 0) to test the command itself.
+command; `Plugin_Handled` from any of them stops the rest. Clients connect with no admin flags, so admin commands
+reply `[SM] You do not have access to this command.`; give a client flags with `SPTest_SetClientFlags(client,
+ADMFLAG_CONFIG)` (or `ADMFLAG_ROOT`) to run them as an admin, or run them as the console (client 0). A command needs
+all of its flags unless the client has root, as in SourceMod; assert what a plugin grants with `GetUserFlagBits`.
 
 ### Chat
 
@@ -233,7 +235,7 @@ public void Test_RespawnsEngineersOnBlue()
 }
 ```
 
-Clients join on no team, no class, dead, with no admin flags. The game doesn't react to changes (no death on team
+Clients join on no team, no class, dead, with no admin flags (`SPTest_SetClientFlags` gives them some). The game doesn't react to changes (no death on team
 change, no `player_team` event), so set the state the code reads and fire the events yourself. `TF2_SetPlayerClass` is
 not modelled: set `m_iClass`, or mock it when the plugin calls it. `SPTest_ConnectClient` fails the test if `OnClientConnect`
 rejects the client; to test a rejection, call the plugin's `OnClientConnect` directly with a buffer and check its

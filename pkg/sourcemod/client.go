@@ -7,6 +7,8 @@ const (
 	clientPort = 27005
 	// hudChannels is the number of HUD text channels a client has (MAX_HUD_CHANNELS).
 	hudChannels = 6
+	// adminRoot is ADMFLAG_ROOT, which gives access to everything.
+	adminRoot int32 = 1 << 14
 )
 
 const (
@@ -38,6 +40,7 @@ type client struct {
 	name      string
 	kind      ClientKind
 	accountID int32 // Steam account ID, 0 for fake clients
+	flags     int32 // admin flags, ADMFLAG_* bits; a client with any is an admin
 	inGame    bool
 	kicking   bool              // KickClient was called; disconnects at the end of the frame
 	weapons   map[int]int       // weapon slot → weapon entity
@@ -59,6 +62,12 @@ type client struct {
 	mvps         int32
 	contribution int32
 	assists      int32
+}
+
+// hasAccess reports whether the client's admin flags give access to what
+// needs flags: it needs all of them unless it has root, as SourceMod checks.
+func (c *client) hasAccess(flags int32) bool {
+	return flags == 0 || c.flags&adminRoot != 0 || c.flags&flags == flags
 }
 
 // fake reports whether the client is a bot, SourceTV or Replay.

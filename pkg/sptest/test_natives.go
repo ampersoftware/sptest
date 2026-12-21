@@ -56,6 +56,7 @@ func (n *testNatives) bindings() map[string]vm.NativeFunc {
 		"SPTest_DisconnectClient":        n.disconnectClient,
 		"SPTest_SetClientConVar":         n.setClientConVar,
 		"SPTest_SetClientIP":             n.setClientIP,
+		"SPTest_SetClientFlags":          n.setClientFlags,
 		"SPTest_SetEntityNetClass":       n.setEntityNetClass,
 		"SPTest_RunCommand":              n.runCommand,
 		"SPTest_DamageEntity":            n.damageEntity,
@@ -349,6 +350,12 @@ func (n *testNatives) setClientConVar(c vm.Call) int32 {
 // SPTest_SetClientIP(int client, const char[] ip)
 func (n *testNatives) setClientIP(c vm.Call) int32 {
 	n.check(c, n.server.SetClientIP(c.Int(1), c.String(2)))
+	return 0
+}
+
+// SPTest_SetClientFlags(int client, int flags)
+func (n *testNatives) setClientFlags(c vm.Call) int32 {
+	n.check(c, n.server.SetClientFlags(c.Int(1), c.Int(2)))
 	return 0
 }
 

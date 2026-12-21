@@ -182,6 +182,12 @@ type Server interface {
 	SetClientIP(client int, ip string) error
 	// ClientIP returns the address the client connects from, or "".
 	ClientIP(client int) string
+	// SetClientFlags sets the client's admin flags, ADMFLAG_* bits, which
+	// GetUserFlagBits reads and admin commands and CheckCommandAccess check.
+	// Clients connect with none; a client with any is an admin.
+	SetClientFlags(client int, flags int) error
+	// ClientFlags returns the client's admin flags, 0 for an empty slot.
+	ClientFlags(client int) int
 	// SetClientConVar sets a convar on the client's own game, which
 	// QueryClientConVar and GetClientInfo read.
 	SetClientConVar(client int, name, value string) error

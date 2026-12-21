@@ -63,7 +63,12 @@ func (n *clientNatives) bindings() map[string]vm.NativeFunc {
 		"PrintHintText":       n.printHintText,
 		"PrintToConsole":      n.printToConsole,
 		"GetUserFlagBits":     n.getUserFlagBits,
+		"SetUserFlagBits":     n.setUserFlagBits,
+		"AddUserFlags":        n.addUserFlags,
+		"RemoveUserFlags":     n.removeUserFlags,
 		"GetUserAdmin":        n.getUserAdmin,
+		"GetAdminFlags":       n.getAdminFlags,
+		"GetAdminFlag":        n.getAdminFlag,
 		"CheckCommandAccess":  n.checkCommandAccess,
 		"FakeClientCommand":   n.fakeClientCommand,
 		"FakeClientCommandEx": n.fakeClientCommand,
@@ -301,25 +306,79 @@ func (n *clientNatives) removePlayerItem(c vm.Call) int32 {
 	return 1
 }
 
-// GetUserFlagBits(int client): clients have no admin flags; the console has them all.
+// GetUserFlagBits(int client): the flags SetClientFlags or SetUserFlagBits
+// gave the client; the console has them all.
 func (n *clientNatives) getUserFlagBits(c vm.Call) int32 {
 	if c.Int(1) == 0 {
 		return -1
 	}
-	n.connected(c, 1)
+	return n.connected(c, 1).flags
+}
+
+// SetUserFlagBits(int client, int flags)
+func (n *clientNatives) setUserFlagBits(c vm.Call) int32 {
+	n.connected(c, 1).flags = c.Arg(2)
 	return 0
 }
 
-// GetUserAdmin(int client): no client is an admin.
+// AddUserFlags(int client, AdminFlag ...)
+func (n *clientNatives) addUserFlags(c vm.Call) int32 {
+	cl := n.connected(c, 1)
+	cl.flags |= n.flagBits(c)
+	return 0
+}
+
+// RemoveUserFlags(int client, AdminFlag ...)
+func (n *clientNatives) removeUserFlags(c vm.Call) int32 {
+	cl := n.connected(c, 1)
+	cl.flags &^= n.flagBits(c)
+	return 0
+}
+
+// flagBits turns the AdminFlag variadic arguments from 2 on into ADMFLAG_* bits.
+func (n *clientNatives) flagBits(c vm.Call) int32 {
+	var bits int32
+	for i := 2; i <= c.Count(); i++ {
+		bits |= 1 << c.Ref(i)
+	}
+	return bits
+}
+
+// GetUserAdmin(int client): a client with admin flags is an admin whose
+// AdminId is its index; any other is INVALID_ADMIN_ID.
 func (n *clientNatives) getUserAdmin(c vm.Call) int32 {
-	n.connected(c, 1)
-	return -1
+	cl := n.connected(c, 1)
+	if cl.flags == 0 {
+		return -1
+	}
+	return int32(cl.index)
+}
+
+// admin returns the client the AdminId argument arg names, raising an error
+// unless it is an admin.
+func (n *clientNatives) admin(c vm.Call, arg int) *client {
+	cl := n.s.clients[c.Int(arg)]
+	if cl == nil || cl.flags == 0 {
+		c.Throw("Invalid AdminId %d", c.Int(arg))
+	}
+	return cl
+}
+
+// GetAdminFlags(AdminId id, AdmAccessMode mode)
+func (n *clientNatives) getAdminFlags(c vm.Call) int32 {
+	return n.admin(c, 1).flags
+}
+
+// GetAdminFlag(AdminId id, AdminFlag flag, AdmAccessMode mode=Access_Effective)
+func (n *clientNatives) getAdminFlag(c vm.Call) int32 {
+	return vm.Bool(n.admin(c, 1).flags&(1<<c.Arg(2)) != 0)
 }
 
 // CheckCommandAccess(int client, const char[] command, int flags, bool override_only=false):
-// only the console has admin access.
+// whether the client has all of flags, or root; the console always has
+// access and a slot with no client never does.
 func (n *clientNatives) checkCommandAccess(c vm.Call) int32 {
-	return vm.Bool(c.Int(1) == 0 || c.Arg(3) == 0)
+	return vm.Bool(n.s.hasAccess(c.Int(1), c.Arg(3)))
 }
 
 // FakeClientCommand(int client, const char[] fmt, any ...) runs a command as

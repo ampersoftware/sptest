@@ -45,6 +45,8 @@ func (n *testNatives) bindings() map[string]vm.NativeFunc {
 		"SPTest_AssertEntityCount":       n.assertEntityCount,
 		"SPTest_AssertConVar":            n.assertConVar,
 		"SPTest_AssertOutputContains":    n.assertOutputContains,
+		"SPTest_AssertMessage":           n.assertMessage,
+		"SPTest_AssertNoMessage":         n.assertNoMessage,
 		"SPTest_AssertFailState":         n.assertFailState,
 		"SPTest_Fail":                    n.fail,
 		"SPTest_Warn":                    n.warn,
@@ -228,6 +230,47 @@ func (n *testNatives) assertOutputContains(c vm.Call) int32 {
 	}
 	n.failure(c, 0, fmt.Sprintf("expected output containing %q, got %q", c.String(1), output))
 	return 0
+}
+
+// SPTest_AssertMessage(int client, MessageDest dest, const char[] text)
+func (n *testNatives) assertMessage(c vm.Call) int32 {
+	n.assertions++
+	client, dest, text := c.Int(1), sourcemod.MessageDest(c.Arg(2)), c.String(3)
+	sent := n.messagesTo(client)
+	for _, m := range sent {
+		if m.Matches(client, dest, text) {
+			return 0
+		}
+	}
+	expected := sourcemod.NewMessage(client, dest, text).String()
+	n.failure(c, 0, fmt.Sprintf("expected a message like %q, the client got %q", expected, sent))
+	return 0
+}
+
+// SPTest_AssertNoMessage(int client, MessageDest dest, const char[] text = "")
+func (n *testNatives) assertNoMessage(c vm.Call) int32 {
+	n.assertions++
+	client, dest, text := c.Int(1), sourcemod.MessageDest(c.Arg(2)), ""
+	if c.Count() >= 3 {
+		text = c.String(3)
+	}
+	for _, m := range n.messagesTo(client) {
+		if m.Matches(client, dest, text) {
+			n.failure(c, 0, fmt.Sprintf("expected no message like %q, got %q", sourcemod.NewMessage(client, dest, text).String(), m.String()))
+		}
+	}
+	return 0
+}
+
+// messagesTo returns the messages the plugin sent client.
+func (n *testNatives) messagesTo(client int) []sourcemod.Message {
+	var sent []sourcemod.Message
+	for _, m := range n.server.Messages() {
+		if m.Client == client {
+			sent = append(sent, m)
+		}
+	}
+	return sent
 }
 
 // SPTest_AssertFailState(const char[] text = "")

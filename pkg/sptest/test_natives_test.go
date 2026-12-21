@@ -78,6 +78,8 @@ public void Test_EntityExists() { SPTest_AssertEntityExists("prop_dynamic"); }
 public void Test_EntityCount() { SPTest_AssertEntityCount("prop_dynamic", 1); }
 public void Test_ConVar() { SPTest_AssertConVar("missing", "1"); }
 public void Test_Output() { SPTest_AssertOutputContains("hello"); }
+public void Test_Message() { int c = SPTest_ConnectClient("Alice"); PrintToChat(c, "hi"); SPTest_AssertMessage(c, MessageDest_Hint, "hi"); }
+public void Test_NoMessage() { int c = SPTest_ConnectClient("Alice"); PrintToChat(c, "hi"); SPTest_AssertNoMessage(c, MessageDest_Chat); }
 public void Test_FailState() { SPTest_AssertFailState(); }
 public void Test_Fail() { SPTest_Fail("gave up on %s", "this"); }
 `, "")
@@ -93,6 +95,8 @@ public void Test_Fail() { SPTest_Fail("gave up on %s", "this"); }
 		"Test_EntityCount":  `expected 1 entities "prop_dynamic", found 0`,
 		"Test_ConVar":       `expected convar "missing" to be "1", but it does not exist`,
 		"Test_Output":       `expected output containing "hello"`,
+		"Test_Message":      `expected a message like "hint #1: hi", the client got ["chat #1: hi"]`,
+		"Test_NoMessage":    `expected no message like "chat #1: ", got "chat #1: hi"`,
 		"Test_FailState":    "expected the plugin to call SetFailState, but it did not",
 		"Test_Fail":         "gave up on this",
 	}
@@ -187,7 +191,8 @@ public void Test_ClientsAndCommands()
 	SPTest_AssertCalled("ChangeClientTeam(1, 2)");
 
 	SPTest_RunCommand(human, "jointeam %s", "blue");
-	SPTest_AssertOutputContains("[chat #2] Alice tried to switch teams");
+	SPTest_AssertMessage(human, MessageDest_Chat, "Alice tried to switch teams");
+	SPTest_AssertNoMessage(human, MessageDest_Console);
 	SPTest_RunCommand(0, "sm_reload");
 	SPTest_AssertOutputContains("[EngiPVE] reloaded");
 

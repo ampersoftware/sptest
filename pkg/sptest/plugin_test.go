@@ -94,7 +94,8 @@ public Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &dam
 	dealt := p.DamageEntity(timer, client, 5)
 
 	p.RunCommand(client, "sm_hello").
-		AssertOutputContains("[console #1] hello Alice").
+		AssertMessage(client, sourcemod.MessageConsole, "hello Alice").
+		AssertNoMessage(client, sourcemod.MessageChat, "").
 		AssertCalled(`ClientCommand(1, "retry")`).
 		AssertNotCalled("SDKCall").
 		AssertEntityInput(timer, "SetTime", "42").

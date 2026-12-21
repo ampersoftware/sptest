@@ -344,19 +344,19 @@ func (n *clientNatives) clientCommand(c vm.Call) int32 {
 
 // PrintToChat(int client, const char[] format, any ...)
 func (n *clientNatives) printToChat(c vm.Call) int32 {
-	n.s.message(n.inGame(c, 1).index, "chat", n.s.formatter.format(c, 2))
+	n.s.message(n.inGame(c, 1).index, MessageChat, n.s.formatter.format(c, 2))
 	return 0
 }
 
 // PrintCenterText(int client, const char[] format, any ...)
 func (n *clientNatives) printCenterText(c vm.Call) int32 {
-	n.s.message(n.inGame(c, 1).index, "center", n.s.formatter.format(c, 2))
+	n.s.message(n.inGame(c, 1).index, MessageCenter, n.s.formatter.format(c, 2))
 	return 0
 }
 
 // PrintHintText(int client, const char[] format, any ...)
 func (n *clientNatives) printHintText(c vm.Call) int32 {
-	n.s.message(n.inGame(c, 1).index, "hint", n.s.formatter.format(c, 2))
+	n.s.message(n.inGame(c, 1).index, MessageHint, n.s.formatter.format(c, 2))
 	return 0
 }
 
@@ -366,7 +366,7 @@ func (n *clientNatives) printToConsole(c vm.Call) int32 {
 		n.s.print(n.s.formatter.format(c, 2))
 		return 0
 	}
-	n.s.message(n.connected(c, 1).index, "console", n.s.formatter.format(c, 2))
+	n.s.message(n.connected(c, 1).index, MessageConsole, n.s.formatter.format(c, 2))
 	return 0
 }
 

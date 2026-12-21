@@ -156,6 +156,7 @@ type server struct {
 	forcedF     []float32 // values the next GetRandomFloat calls return
 
 	output    []string
+	messages  []Message
 	errors    []error
 	pending   []error // errors raised during the current host action
 	failState string
@@ -806,15 +807,15 @@ func (s *server) reply(client int, text string) {
 	case client == 0:
 		s.print(text)
 	case s.replySource == replyToChat:
-		s.message(client, "chat", text)
+		s.message(client, MessageChat, text)
 	default:
-		s.message(client, "console", text)
+		s.message(client, MessageConsole, text)
 	}
 }
 
-// message records text sent to client on channel (chat, hint, center or console).
-func (s *server) message(client int, channel, text string) {
-	s.print("[" + channel + " #" + strconv.Itoa(client) + "] " + text)
+// message records text sent to client on dest.
+func (s *server) message(client int, dest MessageDest, text string) {
+	s.messages = append(s.messages, newMessage(client, dest, text))
 }
 
 func (s *server) FireEvent(name string, fields map[string]any) error {
@@ -1081,6 +1082,8 @@ func (s *server) ForceRandomInt(value int) { s.forced = append(s.forced, int32(v
 func (s *server) ForceRandomFloat(value float32) { s.forcedF = append(s.forcedF, value) }
 
 func (s *server) Output() []string { return slices.Clone(s.output) }
+
+func (s *server) Messages() []Message { return slices.Clone(s.messages) }
 
 func (s *server) Calls() []string { return slices.Clone(s.calls) }
 

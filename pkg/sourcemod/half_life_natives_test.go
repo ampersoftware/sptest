@@ -141,10 +141,12 @@ public void Early(int client) { ShowHudText(client, 0, "too early"); }
 		t.Fatal(err)
 	}
 
-	want := []string{"[hud #1] auto 1", "[hud #1] auto 2", "[hud #1] pinned", "channels 0 1 2",
-		"[hud #1] sync 1", "[hud #1] sync 2", "[hud #1] "}
-	if got := s.Output(); !slices.Equal(got, want) {
-		t.Errorf("Output() = %q, want %q", got, want)
+	want := []string{"hud #1: auto 1", "hud #1: auto 2", "hud #1: pinned", "hud #1: sync 1", "hud #1: sync 2", "hud #1: "}
+	if got := messages(s); !slices.Equal(got, want) {
+		t.Errorf("Messages() = %q, want %q", got, want)
+	}
+	if got, wantOutput := s.Output(), []string{"channels 0 1 2"}; !slices.Equal(got, wantOutput) {
+		t.Errorf("Output() = %q, want %q", got, wantOutput)
 	}
 	sync := s.clients[client].hudOwner[3]
 	if sync == nil || s.clients[client].hudUsed[3] != 6 {

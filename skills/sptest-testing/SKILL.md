@@ -46,9 +46,10 @@ Read the reference that matches the task before writing much code:
 - Effects outside the server (`SDKCall`, `ClientCommand`, `ChangeClientTeam`, `KickClient`, `EquipPlayerWeapon`,
   `SDKHooks_TakeDamage`, `SendConVarValue`, `Event.FireToClient`, `ShowVGUIPanel`, `TF2_RespawnPlayer`, …) are
   **recorded as text** like `TF2_RespawnPlayer(3)` and checked with `SPTest_AssertCalled`.
-- Messages land in the **output**, checked with `SPTest_AssertOutputContains`: `PrintToServer` as-is, `LogMessage` as
-  `L text` (so is `LogToGame`), `LogError` as `L [ERROR] text`, and messages to clients as `[chat #1] text` (`chat`, `hint`, `center`,
-  `hud`, `console`, then the client index).
+- Server messages land in the **output**, checked with `SPTest_AssertOutputContains`: `PrintToServer` as-is, `LogMessage`
+  as `L text` (so is `LogToGame`), `LogError` as `L [ERROR] text`.
+- Messages to **clients** are checked with `SPTest_AssertMessage(client, dest, text)` and `SPTest_AssertNoMessage`, where
+  `dest` is `MessageDest_Chat`, `_Console`, `_Center`, `_Hint` or `_Hud`.
 
 ## Workflow
 
@@ -111,7 +112,7 @@ public void Test_HelloCommandGreetsTheCaller()
 {
     int client = SPTest_ConnectClient("Alice");
     SPTest_RunCommand(client, "sm_hello");
-    SPTest_AssertOutputContains("[console #1] Hello Alice");
+    SPTest_AssertMessage(client, MessageDest_Console, "Hello Alice");
 }
 ```
 
@@ -200,6 +201,6 @@ call stack, innermost first, with file and line. Go straight to the top frame. F
 - **Randomness**: queue values with `SPTest_ForceRandomInt`/`SPTest_ForceRandomFloat` (they must be within the call's bounds), or
   `SetRandomSeed` for repeatable sequences.
 - **Chat commands**: `SPTest_RunCommand(client, "say !hello")` runs `OnClientSayCommand`, then the `sm_hello` chat
-  trigger (replies go to `[chat #N]`); `/hello` is silent and skips `OnClientSayCommand_Post`.
+  trigger (replies go to `MessageDest_Chat`); `/hello` is silent and skips `OnClientSayCommand_Post`.
 - `SPTest_CreateEntity` (test) spawns like the map does and fires `OnEntityCreated`; `CreateEntityByName` (plugin) needs
   `DispatchSpawn`, as in the game.

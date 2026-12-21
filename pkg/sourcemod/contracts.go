@@ -36,6 +36,22 @@ const (
 // ClientKind is the kind of client ConnectClient connects.
 type ClientKind int
 
+const (
+	// MessageChat is the chat: PrintToChat, or a reply to a command run from a chat trigger.
+	MessageChat MessageDest = iota
+	// MessageConsole is the client's console: PrintToConsole, or a reply to a console command.
+	MessageConsole
+	// MessageCenter is the center of the screen: PrintCenterText.
+	MessageCenter
+	// MessageHint is the hint box: PrintHintText.
+	MessageHint
+	// MessageHud is HUD text: ShowHudText, ShowSyncHudText and ClearSyncHud (an empty one).
+	MessageHud
+)
+
+// MessageDest is where a message to a client is shown.
+type MessageDest int
+
 // Option configures a server.
 type Option func(s *server)
 
@@ -224,9 +240,10 @@ type Server interface {
 	ForceRandomFloat(value float32)
 
 	// Output returns every line the plugin printed to the server console or
-	// logged, and every message it sent a client, as "[chat #1] text" (chat,
-	// hint, center, hud or console, then the client index).
+	// logged. Messages to clients are not in it: Messages returns them.
 	Output() []string
+	// Messages returns every message the plugin sent a client, in order.
+	Messages() []Message
 	// Calls returns the calls the plugin made to natives whose effect lives
 	// outside the fake server (SDKCall, ClientCommand, TF2, Counter-Strike
 	// and other extension natives), rendered as `Name(arg, "string", 1.5)`.

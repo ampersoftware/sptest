@@ -145,6 +145,32 @@ func (p *plugin) AssertOutputContains(text string) Plugin {
 	return p
 }
 
+func (p *plugin) AssertMessage(client int, dest sourcemod.MessageDest, text string) Plugin {
+	p.t.Helper()
+	var sent []string
+	for _, m := range p.server.Messages() {
+		if m.Matches(client, dest, text) {
+			return p
+		}
+		if m.Client == client {
+			sent = append(sent, m.String())
+		}
+	}
+	p.t.Errorf("expected a message like %q, the client got:\n%s", sourcemod.NewMessage(client, dest, text).String(), strings.Join(sent, "\n"))
+	return p
+}
+
+func (p *plugin) AssertNoMessage(client int, dest sourcemod.MessageDest, text string) Plugin {
+	p.t.Helper()
+	for _, m := range p.server.Messages() {
+		if m.Matches(client, dest, text) {
+			p.t.Errorf("expected no message like %q, got %q", sourcemod.NewMessage(client, dest, text).String(), m.String())
+			return p
+		}
+	}
+	return p
+}
+
 func (p *plugin) AssertFailState(text string) Plugin {
 	p.t.Helper()
 	message, failed := p.server.FailState()

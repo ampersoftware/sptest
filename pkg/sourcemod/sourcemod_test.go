@@ -36,3 +36,12 @@ func loadServer(t *testing.T, source string, opts ...Option) *server {
 	}
 	return loaded.(*server)
 }
+
+// messages renders the messages the plugin sent clients, as "chat #1: text".
+func messages(s *server) []string {
+	var rendered []string
+	for _, m := range s.Messages() {
+		rendered = append(rendered, m.String())
+	}
+	return rendered
+}

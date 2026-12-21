@@ -219,6 +219,14 @@ native void  SPTest_SetClientConVar(int client, const char[] name, const char[] 
 native void  SPTest_SetClientIP(int client, const char[] ip);
 
 /**
+ * Sets the client's admin flags, ADMFLAG_* bits. Clients connect with none,
+ * so admin commands refuse them until this gives them the flags they need
+ * (or ADMFLAG_ROOT). GetUserFlagBits reads them, CheckCommandAccess checks
+ * them and GetUserAdmin returns a valid AdminId for a client with any.
+ */
+native void  SPTest_SetClientFlags(int client, int flags);
+
+/**
  * Runs a console command as client (0 for the server console), formatted like
  * Format: OnClientCommand, then the command's listeners, then the command the
  * plugin registered. Replies to the console end up in the output.

@@ -153,6 +153,37 @@ public Action OnReload(int client, int args) { ReplyToCommand(client, "reloaded"
 	}
 }
 
+func TestCommandNatives_AdminCommandsRunForClientsWithTheirFlags(t *testing.T) {
+	s := loadServer(t, `
+public void OnPluginStart() { RegAdminCmd("sm_reload", OnReload, ADMFLAG_CONFIG); }
+public Action OnReload(int client, int args) { ReplyToCommand(client, "reloaded"); return Plugin_Handled; }
+`)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Config", "Root", "Kick"} {
+		if _, err := s.ConnectClient(name, ClientHuman, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for client, flags := range map[int]int{1: 1 << 8, 2: 1 << 14, 3: 1 << 2} {
+		if err := s.SetClientFlags(client, flags); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for client := 1; client <= 3; client++ {
+		if err := s.RunCommand(client, "sm_reload"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want := []string{"console #1: reloaded", "console #2: reloaded", "console #3: [SM] You do not have access to this command."}
+	if got := messages(s); !slices.Equal(got, want) {
+		t.Errorf("Messages() = %q, want %q", got, want)
+	}
+}
+
 func TestCommandNatives_ServerCommandRunsOnTheNextFrame(t *testing.T) {
 	s := loadServer(t, `
 public void OnPluginStart()

@@ -58,7 +58,7 @@ func TestCountsKills(t *testing.T) {
   `Addresses`/`Signatures` resolve to);
 - convars: `ConVar(name)`, `AddConVar`, `SetConVar`;
 - clients: `ConnectClient`, `DisconnectClient`, `IsClientInGame`, `ClientUserID`, `ClientName`, `SetClientIP`/
-  `ClientIP`, `SetClientConVar`/`ClientConVar`, `RunCommand`;
+  `ClientIP`, `SetClientFlags`/`ClientFlags`, `SetClientConVar`/`ClientConVar`, `RunCommand`;
 - libraries: `AddLibrary`, `RemoveLibrary` (runs `OnLibraryRemoved` — only reachable from Go), `LibraryExists`;
 - map and time: `StartMap`, `MapName`, `SetMapCycle`/`MapCycle` (what `ReadMapList`, `IsMapValid` and `FindMap` see),
   `RunFrames`, `Advance`, `GameTime()`, `SetTime`/`Time` (the wall clock `GetTime` reads), `SetCommandLine`/

@@ -187,7 +187,7 @@ call stack, innermost first, with file and line. Go straight to the top frame. F
 - **Expecting the game to react**: changing team doesn't kill the player, killing doesn't fire `player_death`, a round
   doesn't start. Fire the events yourself (`CreateEvent(...)` + `.Fire()`), in the order the game would.
 - **Fresh clients** join with no team, no class, dead, and no admin flags (admin commands answer "You do not have
-  access"; the server console, client 0, has every flag). Set up what the code under test checks: `ChangeClientTeam`
+  access" until `SPTest_SetClientFlags` gives them flags; the server console, client 0, has every flag). Set up what the code under test checks: `ChangeClientTeam`
   (sets the team), `TF2_RespawnPlayer`, `SPTest_SetClientConVar` (`cl_language`, …), or props directly — e.g. `SetEntProp(client, Prop_Send, "m_iClass", ...)`,
   which `TF2_GetPlayerClass` reads. `TF2_SetPlayerClass` is **not** modelled; mock it if the plugin calls it.
 - **Mocking too late**: if `OnPluginStart` calls the native, mock it in `BeforePluginStart`, not in the test.

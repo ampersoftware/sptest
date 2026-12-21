@@ -656,6 +656,31 @@ func TestServer_ClientConVarReadsBackWhatSetClientConVarSet(t *testing.T) {
 	}
 }
 
+func TestServer_ClientFlagsReadsBackWhatSetClientFlagsSet(t *testing.T) {
+	s := loadServer(t, ``)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	client, err := s.ConnectClient("Alice", ClientHuman, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ClientFlags(client); got != 0 {
+		t.Errorf("ClientFlags() = %b before SetClientFlags, want 0", got)
+	}
+
+	if err = s.SetClientFlags(client, 1<<14); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := s.ClientFlags(client); got != 1<<14 {
+		t.Errorf("ClientFlags() = %b, want %b", got, 1<<14)
+	}
+	if err = s.SetClientFlags(5, 1); !errors.Is(err, ErrNoClient) {
+		t.Errorf("SetClientFlags(empty slot) = %v, want ErrNoClient", err)
+	}
+}
+
 func TestServer_StartFailsAPluginThatRequiresAnotherGamesExtension(t *testing.T) {
 	s := loadServer(t, `
 #define REQUIRE_EXTENSIONS

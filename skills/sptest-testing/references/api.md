@@ -50,6 +50,7 @@ enum ClientKind { ClientKind_Human, ClientKind_Bot, ClientKind_SourceTV, ClientK
 | `int SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0)` | Connects to the lowest free slot (MaxClients is 33): `OnClientConnect`, `OnClientConnected`, `OnClientPutInServer`, `OnClientAuthorized`, `OnClientPostAdminCheck`. Joins with no team, no class, dead. Humans with `accountId` 0 get one derived from their userid; fake clients have none. Fails if `OnClientConnect` rejects. |
 | `void SPTest_DisconnectClient(int client)` | Runs `OnClientDisconnect` and `OnClientDisconnect_Post`. |
 | `void SPTest_SetClientConVar(int client, const char[] name, const char[] value)` | Sets a convar on the client's own game (`cl_language`, `rate`, …). `QueryClientConVar` answers with it on the next frame (`ConVarQuery_NotFound` for one never set), `GetClientInfo` reads it, `GetClientDataRate` reads `rate`. |
+| `void SPTest_SetClientFlags(int client, int flags)` | Sets the client's `ADMFLAG_*` admin flags, which admin commands, `CheckCommandAccess` and `GetUserFlagBits` read. Clients connect with none. |
 | `void SPTest_SetClientIP(int client, const char[] ip)` | Sets the `"a.b.c.d:port"` address `GetClientIP` reads. Humans default to `192.0.2.<index>:27005`, fake clients to `127.0.0.1`. |
 | `void SPTest_RunCommand(int client, const char[] command, any ...)` | Runs a console command line as `client` (0 = server console): `OnClientCommand`, command listeners, then the registered command. Replies end up in the output. `say`/`say_team` from a client also run `OnClientSayCommand`, a `!name`/`/name` chat trigger (the command `name` or `sm_name`, replying to chat) and `OnClientSayCommand_Post` (not after a silent `/` trigger). |
 
@@ -170,7 +171,9 @@ See [test-doubles.md](test-doubles.md).
 - **Clients**: slots, userids, serials, names, teams, life state, auth IDs and account IDs, IPs, fake/SourceTV/Replay,
   `GetClientInfo` and the client's convars, health/armor/frags/deaths/model/origin and network stats (from props or
   fixed defaults), weapon slots, `KickClient` (recorded, disconnects at frame end), `ClientCommand` (recorded). Clients
-  have no admin flags and `GetUserAdmin` is `INVALID_ADMIN_ID`; the console has every flag.
+  connect with no admin flags until `SPTest_SetClientFlags` gives them some; the console has every flag. Admin commands,
+  `CheckCommandAccess` (all the flags, or root), `Get`/`SetUserFlagBits`, `Add`/`RemoveUserFlags`, `GetUserAdmin` (the
+  client's index for a client with flags, else `INVALID_ADMIN_ID`), `GetAdminFlags` and `GetAdminFlag` read them.
 - **Messages**: `PrintToChat`/`Hint`/`Center`/`Console`, `PrintToServer`, `LogMessage`/`LogError`/`LogToGame`, HUD text
   (`SetHudTextParams*`, `ShowHudText`, HUD synchronizers), `ShowVGUIPanel` and `CreateDialog` (recorded).
 - **Data structures**: ArrayList, ArrayStack, StringMap (with snapshots), DataPack, KeyValues (files, strings, export),

@@ -26,7 +26,7 @@
  */
 
 #if defined _sptest_included
- #endinput
+    #endinput
 #endif
 #define _sptest_included
 
@@ -48,7 +48,7 @@ native void SPTest_SetConVar(const char[] name, const char[] value);
  *
  * @return              Entity index.
  */
-native int SPTest_CreateEntity(const char[] classname);
+native int  SPTest_CreateEntity(const char[] classname);
 
 /**
  * Runs server frames. Timers fire, OnGameFrame runs and entities removed with
@@ -80,22 +80,22 @@ native void SPTest_StartMap(const char[] map);
 /**
  * Fails the test unless condition is true. The message is formatted like Format.
  */
-native void SPTest_Assert(bool condition, const char[] message = "", any ...);
+native void SPTest_Assert(bool condition, const char[] message = "", any...);
 
 /**
  * Fails the test unless actual equals expected.
  */
-native void SPTest_AssertEquals(any expected, any actual, const char[] message = "", any ...);
+native void SPTest_AssertEquals(any expected, any actual, const char[] message = "", any...);
 
 /**
  * Fails the test unless actual is within tolerance of expected.
  */
-native void SPTest_AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any ...);
+native void SPTest_AssertFloatEquals(float expected, float actual, float tolerance = 0.0001, const char[] message = "", any...);
 
 /**
  * Fails the test unless the strings are equal.
  */
-native void SPTest_AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any ...);
+native void SPTest_AssertStrEquals(const char[] expected, const char[] actual, const char[] message = "", any...);
 
 /**
  * Fails the test unless an entity of classname exists.
@@ -133,7 +133,7 @@ native void SPTest_AssertFailState(const char[] text = "");
 /**
  * Fails the test straight away.
  */
-native void SPTest_Fail(const char[] message, any ...);
+native void SPTest_Fail(const char[] message, any...);
 
 /**
  * States that the test checks only that it runs without errors: no failed
@@ -146,23 +146,23 @@ native void SPTest_ExpectNoErrors();
  * Ends the test straight away as skipped, neither passed nor failed. The
  * reason is shown in the output and is formatted like Format.
  */
-native void SPTest_Skip(const char[] reason, any ...);
+native void SPTest_Skip(const char[] reason, any...);
 
 /**
  * Reports something the user should know about without failing the test, such
  * as a check it could not make. The test passes with a warning. The message is
  * formatted like Format.
  */
-native void SPTest_Warn(const char[] message, any ...);
+native void SPTest_Warn(const char[] message, any...);
 
 /* --------------------------------------------------------------- clients -- */
 
 enum ClientKind
 {
-	ClientKind_Human,     /**< A player on a game client. */
-	ClientKind_Bot,       /**< A bot. */
-	ClientKind_SourceTV,  /**< The SourceTV relay. */
-	ClientKind_Replay     /**< The Replay recorder. */
+    ClientKind_Human,    /**< A player on a game client. */
+    ClientKind_Bot,      /**< A bot. */
+    ClientKind_SourceTV, /**< The SourceTV relay. */
+    ClientKind_Replay    /**< The Replay recorder. */
 };
 
 /**
@@ -175,33 +175,33 @@ enum ClientKind
  *
  * @return              Client index.
  */
-native int SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0);
+native int   SPTest_ConnectClient(const char[] name, ClientKind kind = ClientKind_Human, int accountId = 0);
 
 /**
  * Disconnects a client, running OnClientDisconnect and OnClientDisconnect_Post.
  */
-native void SPTest_DisconnectClient(int client);
+native void  SPTest_DisconnectClient(int client);
 
 /**
  * Sets a convar on the client's own game, such as cl_language or rate.
  * QueryClientConVar answers with it on the next frame, GetClientInfo reads
  * it and GetClientDataRate reads "rate". A convar never set is not found.
  */
-native void SPTest_SetClientConVar(int client, const char[] name, const char[] value);
+native void  SPTest_SetClientConVar(int client, const char[] name, const char[] value);
 
 /**
  * Sets the address the client connects from, "a.b.c.d:port", which
  * GetClientIP reads. Humans connect from "192.0.2.<index>:27005" and fake
  * clients from "127.0.0.1" until it is set.
  */
-native void SPTest_SetClientIP(int client, const char[] ip);
+native void  SPTest_SetClientIP(int client, const char[] ip);
 
 /**
  * Runs a console command as client (0 for the server console), formatted like
  * Format: OnClientCommand, then the command's listeners, then the command the
  * plugin registered. Replies to the console end up in the output.
  */
-native void SPTest_RunCommand(int client, const char[] command, any ...);
+native void  SPTest_RunCommand(int client, const char[] command, any...);
 
 /* ------------------------------------------------------------- the game -- */
 
@@ -218,7 +218,7 @@ native float SPTest_DamageEntity(int victim, int attacker, float damage, int dam
  * GetEntityNetClass gives. Entities have none until it is set, and
  * GetEntityNetClass fails for them.
  */
-native void SPTest_SetEntityNetClass(int entity, const char[] netClass);
+native void  SPTest_SetEntityNetClass(int entity, const char[] netClass);
 
 /**
  * Runs the plugin's callbacks on its DHooks detour of a gamedata function, as
@@ -229,13 +229,13 @@ native void SPTest_SetEntityNetClass(int entity, const char[] netClass);
  * @param returnValue   Set to the return value the callbacks set.
  * @return              MRESReturn of the pre callback (0, MRES_Ignored, without one).
  */
-native int SPTest_CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any ...);
+native int   SPTest_CallDetour(const char[] name, any &returnValue, any thisPtr = 0, any...);
 
 /**
  * Adds an item to the game's item schema: EquipPlayerWeapon puts a weapon
  * whose m_iItemDefinitionIndex is itemDefIndex in this weapon slot.
  */
-native void SPTest_DefineItem(int itemDefIndex, int slot);
+native void  SPTest_DefineItem(int itemDefIndex, int slot);
 
 /**
  * Points the server at another game root (standing in for addons/sourcemod,
@@ -243,20 +243,20 @@ native void SPTest_DefineItem(int itemDefIndex, int slot);
  * it from BeforePluginStart(), for example with a directory that does not
  * exist to test what the plugin does without its config.
  */
-native void SPTest_SetGameRoot(const char[] path);
+native void  SPTest_SetGameRoot(const char[] path);
 
 /**
  * Makes the next GetRandomInt call return value, which must be within that
  * call's bounds. Calls queue up. (SetRandomSeed, SourceMod's own native, makes
  * the random numbers repeatable instead.)
  */
-native void SPTest_ForceRandomInt(int value);
+native void  SPTest_ForceRandomInt(int value);
 
 /**
  * Makes the next GetRandomFloat call return value, which must be within that
  * call's bounds. Calls queue up.
  */
-native void SPTest_ForceRandomFloat(float value);
+native void  SPTest_ForceRandomFloat(float value);
 
 /* ------------------------------------------------------- what it did -- */
 
@@ -271,23 +271,23 @@ native void SPTest_ForceRandomFloat(float value);
 /**
  * Returns how many recorded calls contain text.
  */
-native int SPTest_CountCalls(const char[] text);
+native int   SPTest_CountCalls(const char[] text);
 
 /**
  * Fails the test unless a recorded call contains text.
  */
-native void SPTest_AssertCalled(const char[] text);
+native void  SPTest_AssertCalled(const char[] text);
 
 /**
  * Fails the test if a recorded call contains text.
  */
-native void SPTest_AssertNotCalled(const char[] text);
+native void  SPTest_AssertNotCalled(const char[] text);
 
 /**
  * Fails the test unless the entity received the input (with AcceptEntityInput),
  * with value as the SetVariant* value before it. An empty value matches any.
  */
-native void SPTest_AssertEntityInput(int entity, const char[] input, const char[] value = "");
+native void  SPTest_AssertEntityInput(int entity, const char[] input, const char[] value = "");
 
 /* ------------------------------------------------------ test doubles -- */
 
@@ -319,7 +319,7 @@ native void SPTest_AssertEntityInput(int entity, const char[] input, const char[
  * it reads strings and arrays and writes by-reference arguments as the native
  * would, and what it returns is what the native returns. Calls are counted.
  */
-native void SPTest_MockNative(const char[] name, Function fake);
+native void  SPTest_MockNative(const char[] name, Function fake);
 
 /**
  * Mocks the native like SPTest_MockNative when the plugin uses it, and does nothing
@@ -328,13 +328,13 @@ native void SPTest_MockNative(const char[] name, Function fake);
  *
  * @return              Whether the plugin uses the native and it was mocked.
  */
-native bool SPTest_MockNativeIfUsed(const char[] name, Function fake);
+native bool  SPTest_MockNativeIfUsed(const char[] name, Function fake);
 
 /**
  * Registers a library, as a loaded plugin or extension does, so the plugin's
  * LibraryExists finds it. Names are case-sensitive.
  */
-native void SPTest_AddLibrary(const char[] name);
+native void  SPTest_AddLibrary(const char[] name);
 
 /*
  * Fakes of common third-party extensions and plugins ship with sptest. Include
@@ -356,31 +356,31 @@ native void SPTest_AddLibrary(const char[] name);
 /**
  * Makes the native do nothing but return value. Calls are counted.
  */
-native void SPTest_StubNative(const char[] name, any value = 0);
+native void  SPTest_StubNative(const char[] name, any value = 0);
 
 /**
  * Counts the native's calls while it keeps doing what it does. The native
  * must be implemented, by the server or by SPTest_MockNative.
  */
-native void SPTest_SpyNative(const char[] name);
+native void  SPTest_SpyNative(const char[] name);
 
 /**
  * Returns how many times the plugin called a native the test mocked, stubbed
  * or spied on, since then.
  */
-native int SPTest_NativeCalls(const char[] name);
+native int   SPTest_NativeCalls(const char[] name);
 
 /**
  * Fails the test unless the native was called times times, or at least once
  * when times is -1. The native must be mocked, stubbed or spied on.
  */
-native void SPTest_AssertNativeCalled(const char[] name, int times = -1);
+native void  SPTest_AssertNativeCalled(const char[] name, int times = -1);
 
 /**
  * Fails the test if the native was called. It must be mocked, stubbed or
  * spied on.
  */
-native void SPTest_AssertNativeNotCalled(const char[] name);
+native void  SPTest_AssertNativeNotCalled(const char[] name);
 
 /**
  * Called before the plugin starts in every test, to register game convars and

@@ -105,7 +105,7 @@ func TestWriteInclude_RejectsAnUnknownFake(t *testing.T) {
 func TestFakes_ListsTheEmbeddedFakesSorted(t *testing.T) {
 	fakes := Fakes()
 
-	if want := []string{"ripext", "tf2attributes", "tf2items", "tf_econ_data"}; !slices.Equal(fakes, want) {
+	if want := []string{"ripext", "socket", "tf2attributes", "tf2items", "tf_econ_data"}; !slices.Equal(fakes, want) {
 		t.Errorf("Fakes() = %q, want %q", fakes, want)
 	}
 }

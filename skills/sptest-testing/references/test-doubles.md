@@ -125,7 +125,8 @@ Helpers they add for tests:
   `TF2ItemsFake_GetAttribute(entity, attribute, float &value)` reads an attribute the item set. The
   `TF2Items_OnGiveNamedItem` forwards are the game's to fire: call the plugin's forward from the test to test it.
 - **ripext**: needs `ripext.inc`, `ripext/json.inc` and `ripext/http.inc` (three `"includes"` URLs under
-  `.../sm-ripext/main/pawn/scripting/include/`; the path below `include/` is kept). JSON handles are real and shared
+  `https://raw.githubusercontent.com/ErikMinekus/sm-ripext/a607852767015fe358537092eba9f3611fb20b3f/pawn/scripting/include/`;
+  the path below `include/` is kept). JSON handles are real and shared
   like jansson's; `ToString` output and `FromString` errors match jansson (floats are 32-bit, so a float read from
   JSON is written back with the float's digits). No request leaves the server: each one waits until
   `RIPExtFake_Respond(status, body = "", headers = "")` answers the oldest now, or `RIPExtFake_RespondError(error)`

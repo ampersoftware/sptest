@@ -1068,6 +1068,200 @@ public void Test_Error_Response()
 	}
 }
 
+func TestTestNatives_SocketFakeConnectsSendsAndReceivesAsTheTestSays(t *testing.T) {
+	path := writeSource(t, `#include <sourcemod>
+#include <socket>
+#include <sptest>
+#include <sptest/socket>
+
+char g_Events[512];
+char g_Received[64];
+int g_ReceivedSize;
+Socket g_Child;
+
+void Note(const char[] format, any ...)
+{
+	char event[128];
+	VFormat(event, sizeof(event), format, 2);
+	StrCat(g_Events, sizeof(g_Events), event);
+	StrCat(g_Events, sizeof(g_Events), ";");
+}
+
+void OnConnect(Socket socket, any arg)
+{
+	Note("connect %d", arg);
+	socket.Send("HELLO\r\n");
+}
+
+void OnReceive(Socket socket, const char[] data, const int size, any arg)
+{
+	for (int i = 0; i < size && i < sizeof(g_Received) - 1; i++)
+	{
+		g_Received[i] = data[i];
+	}
+	g_ReceivedSize = size;
+	Note("receive %d", size);
+}
+
+void OnDisconnect(Socket socket, any arg)
+{
+	Note("disconnect");
+	delete socket;
+}
+
+void OnError(Socket socket, const int errorType, const int errorNum, any arg)
+{
+	Note("error %d %d", errorType, errorNum);
+	delete socket;
+}
+
+void OnSendqueueEmpty(Socket socket, any arg)
+{
+	Note("sent");
+}
+
+void OnIncoming(Socket socket, Socket child, const char[] ip, int port, any arg)
+{
+	Note("incoming %s:%d", ip, port);
+	child.SetReceiveCallback(OnReceive);
+	child.SetDisconnectCallback(OnDisconnect);
+	child.SetErrorCallback(OnError);
+	g_Child = child;
+}
+
+public void Test_TCP()
+{
+	Socket socket = new Socket(SOCKET_TCP, OnError);
+	socket.SetArg(7);
+	socket.SetOption(SocketKeepAlive, 1);
+	socket.Connect(OnConnect, OnReceive, OnDisconnect, "irc.example.com", 6667);
+	SPTest_Assert(socket.Connected);
+	SPTest_Assert(SocketFake_IsConnecting());
+	SPTest_AssertEquals(0, SocketFake_FindSocket("irc.example.com"));
+	SPTest_AssertEquals(-1, SocketFake_FindSocket("irc.example.com", 6668));
+	SPTest_AssertEquals(1, SocketFake_GetOption(0, SocketKeepAlive));
+	SPTest_AssertEquals(0, SocketFake_SentLength());
+
+	SocketFake_Accept();
+	SPTest_AssertStrEquals("connect 7;", g_Events);
+	SocketFake_AssertSent(0, "HELLO");
+	socket.SetSendqueueEmptyCallback(OnSendqueueEmpty);
+	SPTest_Wait();
+	SPTest_AssertStrEquals("connect 7;sent;", g_Events);
+
+	SocketFake_Receive(0, "a\0b", 3);
+	SPTest_AssertEquals(3, g_ReceivedSize);
+	SPTest_AssertEquals('b', g_Received[2]);
+
+	SocketSend(socket, "PING", 2);
+	char sent[32], host[64];
+	SPTest_AssertEquals(2, SocketFake_SendCount());
+	SPTest_AssertEquals(2, SocketFake_GetSend(0, -1, sent, sizeof(sent)));
+	SPTest_AssertStrEquals("PI", sent);
+	SPTest_AssertEquals(6667, SocketFake_GetSendTarget(0, -1, host, sizeof(host)));
+	SPTest_AssertStrEquals("irc.example.com", host);
+	SPTest_AssertEquals(9, SocketFake_GetSent(0, sent, sizeof(sent)));
+	SocketFake_ClearSent(0);
+	SocketFake_AssertNotSent(0, "HELLO");
+
+	SocketFake_Disconnect();
+	SPTest_Assert(SocketFake_IsClosed());
+	SPTest_AssertStrEquals("connect 7;sent;receive 3;disconnect;", g_Events);
+}
+
+public void Test_Refused()
+{
+	Handle socket = SocketCreate(SOCKET_TCP, OnError);
+	SocketConnect(socket, OnConnect, OnReceive, OnDisconnect, "127.0.0.1", 27015);
+	SocketFake_Refuse();
+	SPTest_AssertStrEquals("error 3 111;", g_Events);
+	SPTest_Assert(SocketFake_IsClosed(0));
+}
+
+public void Test_Listen()
+{
+	Socket server = new Socket(SOCKET_TCP, OnError);
+	SPTest_Assert(!server.Listen(OnIncoming));
+	SPTest_Assert(server.Bind("0.0.0.0", 50000));
+	SPTest_Assert(!server.Bind("0.0.0.0", 50001));
+	SPTest_Assert(server.Listen(OnIncoming));
+	SPTest_Assert(!server.Connected);
+	char host[32];
+	SPTest_AssertEquals(50000, SocketFake_GetBound(0, host, sizeof(host)));
+
+	int child = SocketFake_Incoming(0, "10.0.0.2", 41000);
+	SPTest_AssertEquals(1, child);
+	SPTest_AssertStrEquals("incoming 10.0.0.2:41000;", g_Events);
+	SPTest_Assert(g_Child.Connected);
+	g_Child.Send("welcome");
+	SocketFake_AssertSent(child, "welcome");
+	SocketFake_Receive(child, "hi");
+	SPTest_AssertStrEquals("hi", g_Received);
+	SocketFake_Error(child, RECV_ERROR, 104);
+	SPTest_Assert(SocketFake_IsClosed(child));
+}
+
+public void Test_UDP()
+{
+	Socket socket = new Socket(SOCKET_UDP, OnError);
+	SPTest_Assert(!socket.Connected);
+	socket.SendTo("ping", _, "master.example.com", 27011);
+	SPTest_Assert(socket.Connected);
+	char host[64], name[64];
+	SPTest_AssertEquals(27011, SocketFake_GetSendTarget(0, 0, host, sizeof(host)));
+	SPTest_AssertStrEquals("master.example.com", host);
+	SocketFake_SetHostName("box");
+	Socket.GetHostName(name, sizeof(name));
+	SPTest_AssertStrEquals("box", name);
+	SPTest_AssertEquals(0, SocketSetOption(null, DebugMode, 1));
+}
+
+public void Test_Error_SendNotConnected() { Socket s = new Socket(SOCKET_TCP, OnError); s.Send("x"); }
+public void Test_Error_ConnectTwice()
+{
+	Socket socket = new Socket(SOCKET_TCP, OnError);
+	socket.Connect(OnConnect, OnReceive, OnDisconnect, "a", 1);
+	socket.Connect(OnConnect, OnReceive, OnDisconnect, "a", 1);
+}
+public void Test_Error_BadPort() { Socket s = new Socket(SOCKET_TCP, OnError); s.Connect(OnConnect, OnReceive, OnDisconnect, "a", 70000); }
+public void Test_Error_SendToTCP() { Socket s = new Socket(SOCKET_TCP, OnError); s.SendTo("x", _, "a", 1); }
+public void Test_Error_ListenUDP() { Socket s = new Socket(SOCKET_UDP, OnError); s.Listen(OnIncoming); }
+public void Test_Error_Disconnect() { SocketDisconnect(SocketCreate(SOCKET_TCP, OnError)); }
+public void Test_Error_InvalidHandle() { SocketIsConnected(null); }
+public void Test_Error_ReceiveConnecting()
+{
+	Socket s = new Socket(SOCKET_TCP, OnError);
+	s.Connect(OnConnect, OnReceive, OnDisconnect, "a", 1);
+	SocketFake_Receive(0, "x");
+}
+`, `{"includes": ["https://raw.githubusercontent.com/JoinedSenses/sm-ext-socket/master/scripting/include/socket.inc"]}`)
+	suite, err := Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := map[string]string{
+		"Test_Error_SendNotConnected":  "Can't send, socket is not connected",
+		"Test_Error_ConnectTwice":      "Socket is already connected",
+		"Test_Error_BadPort":           "Invalid port specified",
+		"Test_Error_SendToTCP":         "This native doesn't support connection orientated protocols",
+		"Test_Error_ListenUDP":         "The socket must use the TCP/SOCK_STREAM protocol",
+		"Test_Error_Disconnect":        "Socket is not connected/listening",
+		"Test_Error_InvalidHandle":     "Invalid handle: 0",
+		"Test_Error_ReceiveConnecting": "socket 0 is still connecting",
+	}
+	for _, name := range suite.Tests() {
+		result := suite.Run(name)
+		if want, ok := errs[name]; ok {
+			if result.Passed() || !strings.Contains(result.Err.Error(), want) {
+				t.Errorf("Run(%s) = %v, want the error %q", name, result.Err, want)
+			}
+		} else if !result.Passed() {
+			t.Errorf("Run(%s) = %v, want a pass", name, result.Err)
+		}
+	}
+}
+
 func TestTestNatives_SetClientStateAndEntityNetClasses(t *testing.T) {
 	path := writeSource(t, `
 #include <sptest>

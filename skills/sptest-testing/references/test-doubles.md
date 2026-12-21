@@ -24,6 +24,7 @@ without a double (see recipes.md, "A library plugin's own API").
 | `LibraryExists("name")` to be true | `SPTest_AddLibrary("name")` |
 | A whole TF2 extension | `#include <sptest/tf2attributes>`, `<sptest/tf_econ_data>`, `<sptest/tf2items>` |
 | JSON and HTTP from REST in Pawn | `#include <sptest/ripext>` |
+| TCP and UDP sockets from the Socket extension | `#include <sptest/socket>` |
 
 All of them last for the current test only. Put them in `BeforePluginStart` when `OnPluginStart` (or `OnMapStart`,
 `OnConfigsExecuted`, `OnLibraryAdded`...) calls the native; otherwise in the test itself. The name must be a native
@@ -108,6 +109,7 @@ so it must be on the include path (`"includes"` URL or `"includeDirs"` in `sptes
 #include <sptest/tf_econ_data>    // item schema the test defines; library "tf_econ_data"
 #include <sptest/tf2items>        // items as real handles; GiveNamedItem creates the entity; library "TF2Items"
 #include <sptest/ripext>          // JSON as jansson does it; HTTP requests wait for the test; library "ripext"
+#include <sptest/socket>          // sockets as real handles; the test plays the remote side; no library
 ```
 
 Helpers they add for tests:
@@ -138,6 +140,21 @@ Helpers they add for tests:
   `GetRequestHeader`. A URL without `?` matches with or without the query; method `""` matches any. Files for
   `DownloadFile`, `UploadFile`, `ToFile` and `FromFile` live in memory: `RIPExtFake_SetFile(path, contents)`,
   `RIPExtFake_GetFile(path, buffer, maxlength)`.
+- **socket**: needs `socket.inc` (`https://raw.githubusercontent.com/JoinedSenses/sm-ext-socket/f699399524dd0c0f4710400b38dda0f0f9e7d5d8/scripting/include/socket.inc`).
+  The `SocketCreate` natives and the `Socket` methodmap both work, and raise the extension's errors (sending on a
+  socket that is not connected, connecting one that is, `Listen` without `Bind`). No connection leaves the server: a
+  connect waits until `SocketFake_Accept(socket = -1)` or `SocketFake_Refuse(socket = -1, errorNum = 111)` answers it;
+  `SocketFake_Incoming(socket, remoteIP, remotePort)` connects to a listening socket and returns the child's index;
+  `SocketFake_Receive(socket, data, size = -1)`, `SocketFake_Disconnect(socket = -1)` and
+  `SocketFake_Error(socket, errorType, errorNum = 0)` act for the remote side. Each runs the plugin's callback now. Sends
+  complete on the next frame (`SPTest_Wait`), running the SendqueueEmpty callback. Sockets are named by index in
+  creation order (children included), or -1 for the last, and stay listed after the plugin closes them:
+  `SocketFake_SocketCount()`, `SocketFake_FindSocket(host, port = 0)`, `SocketFake_IsClosed`, `IsConnecting`,
+  `IsListening`, `GetRemote`, `GetBound`, `GetOption`. What the plugin sent, byte for byte: `SocketFake_GetSent`,
+  `SentLength`, `SendCount`, `GetSend(socket, send, ...)`, `GetSendTarget` (where a `SendTo` went), `ClearSent`, and
+  `SocketFake_AssertSent(socket, text)` / `AssertNotSent`. As in the extension, `SocketIsConnected` means open: true
+  from `Connect` (before it completes) until the plugin disconnects, even after the remote side closes.
+  `SocketFake_SetHostName(name)` sets what `SocketGetHostName` returns.
 
 Read the fake's source for the exact helper signatures: `sptest includes <fake> --dir <dir>` writes them out, or in the sptest
 repository they are in `pkg/sptest/include/sptest/`.
